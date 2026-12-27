@@ -1,0 +1,40 @@
+# Performance techniques for Beta 1.7.3
+
+Reviewed on 2026-12-27. Links are design references. No renderer, patch set,
+library, game code or asset from these projects ships in Boron. The loader
+supplies its SPI and ASM. The unit of acceptance is a behavior-preserving change
+on an observed path, measured including its overhead.
+
+## Adopted in this workspace
+
+| Reference | Idea and boundary | Check |
+| --- | --- | --- |
+| [Lithium](https://github.com/CaffeineMC/lithium/blob/develop/lithium-fabric-mixin-config.md), [fastutil](https://github.com/vigna/fastutil), [Agrona](https://github.com/aeron-io/agrona) | Avoid repeated object lookups. Use bounded primitive keys in front of one provider's authoritative private map. Preserve its view, mutation and iteration semantics. | Random collisions, replacements, removals, views, flat and spatial layouts. Record the actual transformed classes for each side. |
+| [Sodium](https://github.com/CaffeineMC/sodium), [MoreCulling](https://github.com/FxMorin/MoreCulling), [JOML](https://github.com/JOML-CI/JOML) | Reject an axis-aligned box using a support point per plane. Preserve the strict boundary, doubles and reversed endpoints. Only the known predicate can be replaced. | Call the original client directly in a separate test JVM. Include tilted planes, very small distances and non-finite coordinates. |
+| [ImmediatelyFast](https://github.com/RaphiMC/ImmediatelyFast), [Halite](https://www.curseforge.com/minecraft/mc-mods/halite) | Reduce submissions and reuse prepared geometry while respecting custom renderers. Aero batches its own triangles in caller order. Boron leaves the renderer and third-party draws alone. | Tower and sparse scene checks, buffer boundaries, position, UV, normal and submission order. |
+| [FerriteCore](https://github.com/malte0811/FerriteCore/blob/main/summary.md), [ModernFix](https://github.com/embeddedt/ModernFix) | Share immutable data. Aero keeps one mesh and clip set, with reusable poses for equal animation phases. | Interleaved phase clocks, per-frame reset, cold and reused state. No mutable global asset registry. |
+
+## Rendering limits
+
+| Research | Decision for this build |
+| --- | --- |
+| [Distant Horizons](https://modrinth.com/mod/distanthorizons/), [FarPlaneTwo](https://github.com/PorkStudios/FarPlaneTwo), [Meridian](https://www.curseforge.com/minecraft/mc-mods/meridian-lod) | Distant geometry changes the view and needs a source of distant data. No additional chunk requests, generated terrain, LOD cache or altered horizon. A valid comparison would require saved, visited terrain and matching silhouettes, fog, seams and rebuild latency. |
+| [Voxy](https://modrinth.com/project/voxy), [Nvidium](https://github.com/MCRcortex/nvidium), [Nvidium-VK](https://www.curseforge.com/minecraft/mc-mods/nvidium-vk) | A modern GPU path needs specific driver capabilities and ownership of terrain buffers. It cannot assume a mod's OpenGL calls draw into its target. No second rendering backend. |
+| [VulkanMod compatibility](https://modrinth.com/mod/vulkanmod), [VulkanMod source](https://github.com/xCollateral/VulkanMod) | Direct OpenGL calls by other mods are a documented compatibility risk. Lazuli's design for a standalone renderer does not provide interoperability for them. The local WSL Vulkan device was CPU llvmpipe. No hardware Vulkan speed claim. |
+| [meshoptimizer](https://github.com/zeux/meshoptimizer), [EntityCulling](https://github.com/tr7zw/EntityCulling), [masked occlusion culling](https://github.com/GameTechDev/MaskedOcclusionCulling) | Reordering transparent surfaces or skipping callbacks can be observable. Keep draw order. A camera teleport, open door or modded bounding volume must never hide visible content. |
+
+## Other systems
+
+- [C2ME](https://github.com/RelativityMC/C2ME-fabric), [Moonrise](https://github.com/Tuinity/Moonrise)
+  and [JCTools](https://github.com/JCTools/JCTools) inform how to bound queues
+  and separate immutable worker inputs. Legacy callbacks have no blanket
+  thread-safety contract. Keep world mutation on the owning thread.
+- [ScalableLux](https://github.com/RelativityMC/ScalableLux) motivates checking
+  redundant light propagation. There is no reviewed optimization here for
+  neighbor order, chunk reloads and modded light sources.
+- [Krypton](https://github.com/astei/krypton) targets a different networking
+  stack. No protocol or packet batching change passed a Beta comparison.
+- [Highway](https://github.com/google/highway) illustrates portable SIMD.
+  A native implementation needs a substantial measured gain including JNI,
+  copying and synchronization, on the supported machines. No native library
+  is loaded into the game by Boron.
