@@ -12,12 +12,17 @@ final class Frames {
         }
 
         static Trial read(Path dir, String resolution, boolean active) throws IOException {
+            Trial t = open(dir,resolution);
+            if (active) t.require("ACTIVE ", "drain=");
+            else t.require("MEASURED ", "fps=");
+            return t;
+        }
+
+        static Trial open(Path dir,String resolution) throws IOException {
             Path stdout = Files.isRegularFile(dir.resolve("stdout")) ? dir.resolve("stdout") : dir.resolve("out");
             Trial t = new Trial(dir.resolve(".minecraft"),
                     Files.readAllLines(stdout, StandardCharsets.ISO_8859_1));
             t.require("RENDERER ", resolution);
-            if (active) t.require("ACTIVE ", "drain=");
-            else t.require("MEASURED ", "fps=");
             return t;
         }
 
@@ -229,6 +234,36 @@ final class Frames {
     }
 
     public static void main(String[] args) throws IOException {
+        if (args.length==4 && args[0].equals("--field")) {
+            Trial a=Trial.open(Path.of(args[2]),"960x540"), b=Trial.open(Path.of(args[3]),"960x540");
+            paired(a,b);
+            equal(Path.of(args[1]),b.game.resolve("mods/boron.jar"));
+            for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
+                b.require("BORON_RENDER "+target+" ", "");
+            for (Trial t : List.of(a,b)) {
+                for(int x=15;x<=16;x++) for(int requests:new int[]{0,1,32}) {
+                    String prefix="LIGHT x="+x+" requests="+requests+" transitions=32 samples=928 ns=";
+                    if(t.log.stream().filter(line->line.startsWith(prefix)).count()!=(requests==0 ? 1 : 2))
+                        throw new AssertionError("Incomplete light exercise");
+                }
+                for(int i=0;i<3;i++) t.require("ENTITY shot="+i+" hidden="+(i==0)+" actors=64 frames=128 ","guarded=");
+                t.require("ANIMATION hidden=true changed=false ","ticks=64");
+                t.require("REVEAL ticks=64 ","changed=true");
+                t.require("ANIMATION hidden=false changed=true ","ticks=64");
+                t.require("FIELD ","complete");
+            }
+            for(int i=0;i<5;i++) {
+                int start=i*3;
+                for(Trial t:List.of(a,b)) {
+                    equal(t.frame("field",start),t.frame("field",start+2));
+                    equal(t.frame("field",start),t.frame("field",start+1));
+                }
+                // The last two states follow unseeded texture animation.
+                if(i<3) equal(a.frame("field",start),b.frame("field",start));
+            }
+            System.out.println("Three cross-client views and five frozen field comparisons per client matched");
+            return;
+        }
         if (args.length==6 && args[0].equals("--live")) {
             live(Path.of(args[1]),Path.of(args[2]),Path.of(args[3]),"abbabaab");
             live(Path.of(args[1]),Path.of(args[4]),Path.of(args[5]),"baababba");
