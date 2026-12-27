@@ -1,0 +1,3 @@
+dev/boron/ChunkIndex#entrySet()Ljava/util/Set; hash-iteration:java/util/HashMap.entrySet	Returns the original view directly after disabling caching. Does not traverse the result.
+dev/boron/ChunkIndex#keySet()Ljava/util/Set; hash-iteration:java/util/HashMap.keySet	Returns the original view directly after disabling caching. Does not traverse the result.
+dev/boron/ChunkIndex#values()Ljava/util/Collection; hash-iteration:java/util/HashMap.values	Returns the original view directly after disabling caching. Does not traverse the result.

@@ -33,6 +33,17 @@ cp "$dist/lazuria-loader-b1.7.3-client-0.1.0.jar" pack/mods/
 test -f pack/mods/buildcraft-client-B-transport-3.1.5.zip
 test -f pack/mods/LogisticsPipes-BC3-0.2.5B.zip
 test ! -e pack/mods/boron.jar
+# This host uses a reviewed ModLoader replacement provider. Verify its identity
+# before requiring the stock-provider optimization to stay out of this pack.
+provider=672748b7f2afdead54899e82e2c91ff1cc2427b0abf0824104b9da05fdda76b8
+providers=0
+for file in pack/jarmods/*.jar; do
+  if unzip -p "$file" ok.class >provider.class 2>/dev/null; then
+    [[ $(sha256sum <provider.class | cut -d' ' -f1) == "$provider" ]]
+    ((providers+=1))
+  fi
+done
+[[ $providers == 1 ]]
 printf '\n[host]\nbroadcast = false\n' >>pack/lazuria.toml
 printf 'server-ip=127.0.0.1\nserver-port=28974\nlevel-name=world\nlevel-seed=777777\nview-distance=4\nspawn-animals=false\nspawn-monsters=false\n' >pack/server.properties
 identity() {
@@ -56,7 +67,7 @@ trial() (
     -cp "$cp" lazuria.launch.Launch host --gameDir "$PWD" <&7 >"$log" 2>&1 &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
-    if grep -q '^\[host\] command stop:' "$log"; then
+    if grep -q '^\[host\] Done: hosting dedicated on 127.0.0.1:28974' "$log"; then
       printf 'list\nstop\n' >&7
       break
     fi
@@ -65,15 +76,16 @@ trial() (
   wait "$pid" || { cp lazuria-loader.log "$out/$label.loader" || :; exit 2; }
   if [[ $label == b* ]]; then
     grep -Fxq 'BORON_READY client' "$log"
-    grep -q '^BORON_CHUNKS ' "$log"
+    if grep -q '^BORON_CHUNKS ' "$log"; then echo 'Foreign provider changed' >&2; exit 1; fi
   else
     if grep -q '^BORON_' "$log"; then exit 2; fi
   fi
   grep -Fxq 'Starting BuildCraft 3.1.5' "$log"
   grep -Fxq 'Mod Loaded: mod_IC2 v1.00' "$log"
+  grep -q '^\[host\] Connected players:' "$log"
   grep -Fxq '[host] Stopped' "$log"
-  grep -q '^\[host\] conservation .*violations=0 ' "$log"
-  grep -E '^Mod Loaded: |^Starting BuildCraft |^\[host\] (Connected players|conservation|Stopped)' "$log" >"$out/$label.obs"
+  grep -q '^\[host\] conservation moves=0 violations=0 crafts=0 items=[0-9]' "$log"
+  grep -E '^Mod Loaded: |^Starting BuildCraft |^\[host\] (Connected players|Stopped)' "$log" >"$out/$label.obs"
 )
 for arm in a1 b1 b2 a2; do trial "$arm"; done
 identity | cmp - "$out/inputs.sha256"
