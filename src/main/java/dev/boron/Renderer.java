@@ -38,7 +38,7 @@ public final class Renderer {
         final ArrayBlockingQueue<SectionMesh> ready = new ArrayBlockingQueue<>(LIMIT);
         final ThreadPoolExecutor workers;
         final DrawBatches batches = new DrawBatches();
-        int inFlight, queued, eyeX, eyeY, eyeZ;
+        int inFlight, queued, eyeX, eyeY, eyeZ, settling;
         long submitted, retired, declined, custom, drawn, hidden, original, groups;
 
         Scene(boolean stock) {
@@ -57,6 +57,7 @@ public final class Renderer {
             if (old==null) return;
             old.input.retired = true;
             portals.remove(old.node);
+            settling = 16;
             for (int i=0; i<2; i++) {
                 int p = (id+i) & (passes.length-1);
                 if (passes[p]==old) passes[p] = null;
@@ -121,6 +122,7 @@ public final class Renderer {
                 passes[(mesh.id+i)&(passes.length-1)] = slot;
             }
             slot.node = portals.add(mesh);
+            settling = 16;
         }
 
         String stats() {
@@ -140,7 +142,11 @@ public final class Renderer {
                 glCallLists(lists);
                 return;
             }
-            portals.update(eyeX,eyeY,eyeZ);
+            // A new section invalidates the whole graph. Draw conservatively until
+            // the scene has settled instead of walking every section on each upload.
+            boolean cull = inFlight==0 && settling==0;
+            if (settling>0) settling--;
+            if (cull) portals.update(eyeX,eyeY,eyeZ);
             for (int i=lists.position(); i<lists.limit(); i++) {
                 int id = lists.get(i);
                 Slot slot = passes[id&(passes.length-1)];
@@ -148,7 +154,7 @@ public final class Renderer {
                 if (pass<0 || pass>1 || slot.input.layers[pass]==null) {
                     batches.add(buffers,id,null);
                     original++;
-                } else if (slot.node.visible) {
+                } else if (!cull || slot.node.visible) {
                     batches.add(buffers,id,slot.slices[pass]);
                     drawn++;
                 } else hidden++;
