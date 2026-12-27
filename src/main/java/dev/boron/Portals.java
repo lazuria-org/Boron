@@ -103,18 +103,19 @@ final class Portals {
                 if ((node.exits & 1<<i)!=0 && node.adjacent[i]!=null) enter(node.adjacent[i], i^1);
             }
         }
-        // Retain one ring around each reachable wall for geometry that extends over a seam.
-        for (Node node : cells.values()) if (node.visible) pending.addLast(node);
+        // Keep exposed boundaries and the adjacent interior ring. Cracks at a
+        // section seam can expose the layer above the floor of the world.
+        for (Node node : cells.values()) {
+            if (!node.visible) {
+                for (Node neighbor : node.adjacent) if (neighbor==null) {
+                    node.visible = true;
+                    break;
+                }
+            }
+            if (node.visible) pending.addLast(node);
+        }
         while (!pending.isEmpty()) {
             for (Node neighbor : pending.removeFirst().adjacent) if (neighbor!=null) neighbor.visible=true;
-        }
-        // A pass can see a sliver of the far rim through a rasterization seam.
-        // An absent neighbor (including below bedrock) is never evidence of a closed wall.
-        for (Node node : cells.values()) if (!node.visible) {
-            for (Node neighbor : node.adjacent) if (neighbor==null) {
-                node.visible = true;
-                break;
-            }
         }
         changed = false;
     }

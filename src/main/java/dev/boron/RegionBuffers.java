@@ -11,7 +11,8 @@ import static org.lwjgl.opengl.GL15.*;
 
 /** Render-thread storage. A region owns reusable pages rather than an append-only world buffer. */
 final class RegionBuffers {
-    private static final int STRIDE = SectionMesh.Layer.WORDS*4;
+    private int stride = SectionMesh.Layer.WORDS*4;
+    long faces, reserved;
     private static final int PAGE = 65536;
     private static final int MAX_PAGES = 192;
     private final Map<Long,ArrayList<Page>> regions = new HashMap<>();
@@ -29,14 +30,21 @@ final class RegionBuffers {
 
     private static final int SLOTS = 32;
     private final ArrayList<Slab> slabs = new ArrayList<>();
-    private static final class Slab {
+    private final class Slab {
         final int id = glGenBuffers();
+        final int texture;
         int taken;
+        void delete() {
+            if (texture!=0) glDeleteTextures(texture);
+            glDeleteBuffers(id);
+        }
         final boolean available;
         Slab() {
             glBindBuffer(GL_ARRAY_BUFFER,id);
-            glBufferData(GL_ARRAY_BUFFER,(long)PAGE*SLOTS*STRIDE,GL_STATIC_DRAW);
-            available = size(GL_ARRAY_BUFFER)==PAGE*SLOTS*STRIDE;
+            glBufferData(GL_ARRAY_BUFFER,(long)PAGE*SLOTS*stride,GL_STATIC_DRAW);
+            boolean allocated = size(GL_ARRAY_BUFFER)==PAGE*SLOTS*stride;
+            texture = allocated && batch.linked() ? batch.texture(id) : 0;
+            available = allocated && (!batch.linked() || texture!=0);
         }
     }
 
@@ -44,7 +52,7 @@ final class RegionBuffers {
         for (Slab slab : slabs) if (slab.taken!=-1) return slab;
         Slab slab=new Slab();
         if (!slab.available) {
-            glDeleteBuffers(slab.id);
+            slab.delete();
             exhausted = true;
             return null;
         }
@@ -82,6 +90,10 @@ final class RegionBuffers {
 
     void start(boolean stock) {
         if (stock) batch.open();
+        if (batch.linked()) {
+            stride=16;
+            return;
+        }
         IntBuffer indices = BufferUtils.createIntBuffer(PAGE/4*6);
         for (int v=0; v<PAGE; v+=4)
             indices.put(v).put(v+1).put(v+2).put(v).put(v+2).put(v+3);
@@ -96,7 +108,8 @@ final class RegionBuffers {
     }
 
     Slice upload(SectionMesh mesh, SectionMesh.Layer layer) {
-        int n = layer.vertices();
+        int n = layer.space();
+        if (batch.linked() && !layer.standardTransform()) return null;
         long key = Portals.key(mesh.x>>3,mesh.y>>3,mesh.z>>3);
         ArrayList<Page> group = regions.get(key);
         int first = -1;
@@ -125,12 +138,14 @@ final class RegionBuffers {
             first = page.space.take(n);
         }
         scratch.clear();
-        scratch.put(layer.words,0,n*SectionMesh.Layer.WORDS);
+        scratch.put(layer.words,0,n*(stride/4));
         scratch.flip();
         glBindBuffer(GL_ARRAY_BUFFER,page.slab.id);
-        glBufferSubData(GL_ARRAY_BUFFER,(long)(page.offset*PAGE+first)*STRIDE,scratch);
+        glBufferSubData(GL_ARRAY_BUFFER,(long)(page.offset*PAGE+first)*stride,scratch);
         uploads++;
-        live += n;
+        faces += layer.faces;
+        reserved += (long)n*stride;
+        live += layer.vertices();
         peak = Math.max(peak,live);
         layer.release();
         return new Slice(page,first,layer);
@@ -139,8 +154,9 @@ final class RegionBuffers {
     void release(Slice slice) {
         if (slice==null) return;
         Page page = slice.page;
-        int n = slice.layer.vertices();
-        live -= n;
+        int n = slice.layer.space();
+        live -= slice.layer.vertices();
+        reserved -= (long)n*stride;
         frees++;
         page.space.give(slice.first,n);
         page.allocated = true;
@@ -151,7 +167,7 @@ final class RegionBuffers {
             Slab slab=page.slab;
             slab.taken &= ~(1<<page.offset);
             if (slab.taken==0) {
-                glDeleteBuffers(slab.id);
+                slab.delete();
                 slabs.remove(slab);
             }
             pages--;
@@ -162,16 +178,21 @@ final class RegionBuffers {
 
     void close() {
         batch.close();
-        for (Slab slab : slabs) glDeleteBuffers(slab.id);
+        for (Slab slab : slabs) slab.delete();
         slabs.clear();
         if (index!=0) glDeleteBuffers(index);
         regions.clear();
         pages = index = 0;
-        live = 0;
+        live = reserved = 0;
+    }
+
+    boolean eligible() {
+        multi = batch.available();
+        return multi || !batch.linked();
     }
 
     void begin() {
-        multi = batch.available();
+        if (multi) return;
         glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
         glEnableClientState(GL_VERTEX_ARRAY);
         glEnableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -183,7 +204,7 @@ final class RegionBuffers {
 
     void end() {
         batch.end();
-        glPopClientAttrib();
+        if (!multi) glPopClientAttrib();
         bound = null;
     }
 
@@ -192,17 +213,19 @@ final class RegionBuffers {
         if (slice.page.slab!=bound) {
             batch.flush();
             bound = slice.page.slab;
-            glBindBuffer(GL_ARRAY_BUFFER,bound.id);
-            glVertexPointer(3,GL_FLOAT,STRIDE,0L);
-            glTexCoordPointer(2,GL_FLOAT,STRIDE,12L);
-            glColorPointer(4,GL_FLOAT,STRIDE,20L);
+            if (multi) batch.bind(bound.texture);
+            else {
+                glBindBuffer(GL_ARRAY_BUFFER,bound.id);
+                glVertexPointer(3,GL_FLOAT,stride,0L);
+                glTexCoordPointer(2,GL_FLOAT,stride,12L);
+                glColorPointer(4,GL_FLOAT,stride,20L);
+            }
         }
         int base = slice.page.offset*PAGE+slice.first;
-        if (multi && slice.layer.standardTransform()) {
+        if (multi) {
             batch.add(base, slice.layer);
             return;
         }
-        batch.end();
         glPushMatrix();
         float[] t = slice.layer.transform;
         for (int i=0; i<slice.layer.operations; i+=4) {

@@ -8,7 +8,7 @@ final class SectionMesh {
     final long[] solid = new long[64];
     final Layer[] layers = new Layer[2];
     int filled;
-    boolean foreign, rejected;
+    boolean foreign, rejected, compact;
     long paths = -1L;
     volatile boolean retired;
 
@@ -30,9 +30,15 @@ final class SectionMesh {
         }
     }
 
+    int bytes() {
+        int amount=0;
+        for (Layer layer:layers) if (layer!=null && layer.words!=null) amount+=4*layer.words.length;
+        return amount;
+    }
+
     boolean build(int[] queue) {
         for (Layer layer : layers) {
-            if (retired || layer != null && !layer.index()) return false;
+            if (retired || layer != null && !(compact ? SurfaceMesh.build(layer,solid) : layer.index())) return false;
         }
         paths = connectivity(queue);
         return !retired;
@@ -74,7 +80,8 @@ final class SectionMesh {
     static final class Layer {
         static final int WORDS = 9;
         final float[] transform = new float[16];
-        int operations, count, mode;
+        int operations, count, mode, records, faces;
+        int space() { return records==0 ? vertices() : records; }
         int[] words;
 
         void op(float type, float x, float y, float z) {

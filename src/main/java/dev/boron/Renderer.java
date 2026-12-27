@@ -21,7 +21,8 @@ public final class Renderer {
         Slot(SectionMesh mesh) { input = mesh; }
     }
 
-    private static final int LIMIT = 24;
+    private static final int LIMIT = 192;
+    private static final int QUEUED_BYTES = 24*1024*1024;
     private static final ThreadLocal<int[]> QUEUE = ThreadLocal.withInitial(() -> new int[4096]);
     private static Scene scene;
     private static SectionMesh current;
@@ -37,7 +38,7 @@ public final class Renderer {
         final ArrayBlockingQueue<SectionMesh> ready = new ArrayBlockingQueue<>(LIMIT);
         final ThreadPoolExecutor workers;
         final DrawBatches batches = new DrawBatches();
-        int inFlight, eyeX, eyeY, eyeZ;
+        int inFlight, queued, eyeX, eyeY, eyeZ;
         long submitted, retired, declined, custom, drawn, hidden, original, groups;
 
         Scene(boolean stock) {
@@ -64,8 +65,10 @@ public final class Renderer {
         }
 
         void submit(SectionMesh input) {
-            if (inFlight==LIMIT) collect();
-            if (inFlight>=LIMIT) { declined++; return; }
+            int bytes = input.bytes();
+            if (inFlight==LIMIT || queued+bytes>QUEUED_BYTES) collect();
+            if (inFlight>=LIMIT || queued+bytes>QUEUED_BYTES) { declined++; return; }
+            queued+=bytes;
             slots.put(input.id,new Slot(input));
             submitted++;
             inFlight++;
@@ -88,6 +91,7 @@ public final class Renderer {
             try {
                 do {
                     inFlight--;
+                    queued-=input.bytes();
                     Slot slot = slots.get(input.id);
                     if (slot==null || slot.input!=input || input.retired) {
                         retired++;
@@ -124,12 +128,18 @@ public final class Renderer {
                 +" custom="+custom+" uploaded="+buffers.uploads+" freed="+buffers.frees
                 +" reused="+buffers.reused+" pages="+buffers.pageCount()+" live="+buffers.live
                 +" peak="+buffers.peak+" drawn="+drawn+" culled="+hidden+" original="+original
+                +" faces="+buffers.faces+" reserved="+buffers.reserved+" queued="+queued
                 +" multi="+buffers.batch.calls+" batched="+buffers.batch.sections
                 +" groups="+groups+" spans="+batches.spans+" listBatches="+batches.calls+" lists="+batches.commands;
         }
 
         void draw(IntBuffer lists) {
             if (inFlight!=0) collect();
+            if (!buffers.eligible()) {
+                original += lists.remaining();
+                glCallLists(lists);
+                return;
+            }
             portals.update(eyeX,eyeY,eyeZ);
             for (int i=lists.position(); i<lists.limit(); i++) {
                 int id = lists.get(i);
@@ -187,6 +197,7 @@ public final class Renderer {
         scene.drop(id);
         if (id<=0 || ((x|y|z)&15)!=0 || y<0 || y>112) return;
         current = new SectionMesh(id,x,y,z);
+        current.compact = scene.buffers.batch.linked();
         layer = null;
     }
 

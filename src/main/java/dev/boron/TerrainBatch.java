@@ -8,6 +8,9 @@ import org.lwjgl.opengl.GL14;
 import org.lwjgl.opengl.GLContext;
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.opengl.GL20.*;
+import static org.lwjgl.opengl.GL13.*;
+import static org.lwjgl.opengl.GL31.*;
+import static org.lwjgl.opengl.GL30.GL_RGBA32UI;
 import static org.lwjgl.opengl.NVFogDistance.*;
 
 /** One ordered run of sections in the same vertex buffer. Owned by the render thread. */
@@ -18,6 +21,7 @@ final class TerrainBatch {
     private static final String VERTEX =
         "#version 400 compatibility\n"
         + "#extension GL_ARB_shader_draw_parameters : require\n"
+        + "uniform usamplerBuffer surface;\n"
         + "uniform vec4 offsets[" + LIMIT + "];\n"
         + "void main() {\n"
         + "    precise mat4 m = gl_ModelViewMatrix;\n"
@@ -26,15 +30,26 @@ final class TerrainBatch {
         + "    m[3] = (m[0]*-8. + m[1]*-8.) + (m[2]*-8. + m[3]);\n"
         + "    m[0] *= 1.000001; m[1] *= 1.000001; m[2] *= 1.000001;\n"
         + "    m[3] = (m[0]*8. + m[1]*8.) + (m[2]*8. + m[3]);\n"
-        + "    vec4 v = gl_Vertex;\n"
+        + "    uvec4 data = texelFetch(surface, gl_VertexID);\n"
+        + "    int key = int(data.x);\n"
+        + "    vec4 v;\n"
+        + "    if (key < 0) v = vec4(uintBitsToFloat(texelFetch(surface, gl_VertexID-key).xyz), 1.);\n"
+        + "    else if (key >= (1 << 30)) v = vec4(vec3(key&1023, (key>>10)&1023, (key>>20)&1023)*(1./32.), 1.);\n"
+        + "    else {\n"
+        + "        int start = key >> 12;\n"
+        + "        int corner = key >> (3*(gl_VertexID & 3));\n"
+        + "        v = vec4((start & 31)+(corner & 1), ((start >> 5) & 31)+((corner >> 1) & 1),\n"
+        + "            (start >> 10)+((corner >> 2) & 1), 1.);\n"
+        + "    }\n"
         + "    precise vec3 eye = (fma(m[3], vec4(v.w), fma(m[2], vec4(v.z),\n"
         + "        fma(m[1], vec4(v.y), m[0]*v.x)))).xyz;\n"
         + "    precise float d = fma(eye.z, eye.z, fma(eye.y, eye.y, eye.x*eye.x));\n"
         + "    precise float distance = 1. / abs(inversesqrt(d));\n"
         + "    mat4 q = gl_ProjectionMatrix * m;\n"
         + "    gl_Position = q[1]*v.y + q[0]*v.x + q[2]*v.z + q[3]*v.w;\n"
-        + "    gl_FrontColor = gl_BackColor = gl_Color;\n"
-        + "    gl_TexCoord[0] = gl_TextureMatrix[0] * gl_MultiTexCoord0;\n"
+        + "    precise vec4 color = vec4((data.wwww >> uvec4(0,8,16,24)) & 255u) * (1./255.);\n"
+        + "    gl_FrontColor = gl_BackColor = color;\n"
+        + "    gl_TexCoord[0] = gl_TextureMatrix[0] * vec4(uintBitsToFloat(data.yz),0.,1.);\n"
         + "    gl_FogFragCoord = distance;\n"
         + "}\n";
 
@@ -53,7 +68,7 @@ final class TerrainBatch {
     private final IntBuffer first = BufferUtils.createIntBuffer(LIMIT);
     private final IntBuffer counts = BufferUtils.createIntBuffer(LIMIT);
     private final FloatBuffer transforms = BufferUtils.createFloatBuffer(4*LIMIT);
-    private int program, offsets;
+    private int program, offsets, oldTexture;
     private boolean active;
     long calls, sections;
 
@@ -61,6 +76,7 @@ final class TerrainBatch {
         ContextCapabilities caps = GLContext.getCapabilities();
         if (!caps.OpenGL40 || !caps.GL_NV_fog_distance
                 || !glGetString(GL_EXTENSIONS).contains("GL_ARB_shader_draw_parameters")) return;
+        if (glGetInteger(GL_MAX_TEXTURE_BUFFER_SIZE)<2097152) return;
         int candidate = glCreateProgram();
         if (candidate == 0) return;
         try {
@@ -71,7 +87,14 @@ final class TerrainBatch {
             glGetProgram(candidate, GL_LINK_STATUS, ok);
             if (ok.get(0) == 0) return;
             offsets = glGetUniformLocation(candidate, "offsets[0]");
-            if (offsets >= 0) program = candidate;
+            int sampler=glGetUniformLocation(candidate,"surface");
+            if (offsets >= 0 && sampler>=0) {
+                int current=glGetInteger(GL_CURRENT_PROGRAM);
+                glUseProgram(candidate);
+                glUniform1i(sampler,1);
+                glUseProgram(current);
+                program = candidate;
+            }
         } finally {
             if (program == 0) glDeleteProgram(candidate);
         }
@@ -92,8 +115,27 @@ final class TerrainBatch {
         }
     }
 
+    boolean linked() { return program != 0; }
+    int texture(int id) {
+        int texture = glGenTextures();
+        if (texture==0) return 0;
+        int old = glGetInteger(GL_TEXTURE_BINDING_BUFFER);
+        glBindTexture(GL_TEXTURE_BUFFER,texture);
+        glTexBuffer(GL_TEXTURE_BUFFER,GL_RGBA32UI,id);
+        glBindTexture(GL_TEXTURE_BUFFER,old);
+        return texture;
+    }
+
+    void bind(int texture) {
+        glActiveTexture(GL_TEXTURE1);
+        if (!active) oldTexture = glGetInteger(GL_TEXTURE_BINDING_BUFFER);
+        glBindTexture(GL_TEXTURE_BUFFER,texture);
+        glActiveTexture(GL_TEXTURE0);
+    }
+
     boolean available() {
-        return program != 0 && glGetInteger(GL_CURRENT_PROGRAM) == 0
+        return program != 0 && glGetInteger(GL_ACTIVE_TEXTURE) == GL_TEXTURE0
+            && glGetInteger(GL_CURRENT_PROGRAM) == 0
             && glIsEnabled(GL_FOG) && glGetInteger(GL_FOG_MODE) == GL_LINEAR
             && glGetInteger(GL_FOG_DISTANCE_MODE_NV) == GL_EYE_RADIAL_NV
             && glIsEnabled(GL_TEXTURE_2D) && !glIsEnabled(GL_LIGHTING);
@@ -128,6 +170,9 @@ final class TerrainBatch {
         if (active) {
             flush();
             glUseProgram(0);
+            glActiveTexture(GL_TEXTURE1);
+            glBindTexture(GL_TEXTURE_BUFFER,oldTexture);
+            glActiveTexture(GL_TEXTURE0);
             active = false;
         }
     }
