@@ -38,3 +38,20 @@ on an observed path, measured including its overhead.
   A native implementation needs a substantial measured gain including JNI,
   copying and synchronization, on the supported machines. No native library
   is loaded into the game by Boron.
+
+## Server experiments
+
+See the [frame and tick investigation](frame-and-tail.md) for data.
+
+- [Paper's explosion setting](https://docs.papermc.io/paper/reference/world-configuration/)
+  reuses entity lookups. The Beta probe found two density calls in the first
+  explosion. A separate opportunity is to avoid repeated reads of the
+  same voxel. A hit would require stable state and no observable callback
+  between reads. Changing the order of ray steps, random draws or block
+  notifications could change the result.
+- [libdeflate](https://github.com/ebiggers/libdeflate) can compress a
+  complete serialized chunk in one call. Keep the zlib stream and the
+  game's region writer. The trial measures buffer copies and JNI. A
+  production design would also need bounded scratch memory, error handling
+  before replacing any chunk, native targets and pack coverage. Neither
+  candidate is part of the mod.

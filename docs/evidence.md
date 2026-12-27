@@ -7,6 +7,9 @@ Java 8 kernel tests. The paired game harness pins the JVM per side.
 Other development tasks were running. Treat timings as diagnostics.
 All binaries and raw results remain local.
 
+The [frame and tick investigation](frame-and-tail.md) covers the follow-up
+on desktop OpenGL, the 90-tick tail, longer replays and a private save trial.
+
 ## Correctness
 
 - The map API tests, three Playtest specs and seven independently reviewed
