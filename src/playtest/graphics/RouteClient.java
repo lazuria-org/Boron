@@ -1,0 +1,282 @@
+import java.awt.*;
+import java.nio.ByteBuffer;
+import java.util.*;
+import net.minecraft.client.*;
+import net.minecraft.client.render.world.*;
+import org.lwjgl.opengl.*;
+import static org.lwjgl.opengl.GL11.*;
+
+public final class RouteClient extends Minecraft {
+    private static final int W=960,H=540;
+    private static final boolean PACK=Boolean.getBoolean("scene.pack");
+    private RouteClient(Canvas canvas) { super(null,canvas,null,W,H,false); session=new Session("RenderTrial","-"); }
+    public void handleCrash(net.minecraft.util.crash.CrashReport failed) {
+        failed.exception.printStackTrace();
+        Runtime.getRuntime().halt(2);
+    }
+    public void pauseGame(){}
+    public void lockMouse(){}
+    public void unlockMouse(){}
+    public static void play() {
+        try {
+            Frame frame=new Frame("Worldline offline GL");
+            frame.setUndecorated(true);
+            frame.setFocusableWindowState(false);
+            Canvas canvas=new Canvas();
+            canvas.setPreferredSize(new Dimension(W,H));
+            frame.add(canvas);
+            frame.pack();
+            RouteClient c=new RouteClient(canvas);
+            if (!PACK) { c.start(); return; }
+            Thread game = new Thread(c, "Minecraft main thread");
+            game.start();
+            game.join();
+        } catch(Throwable t){t.printStackTrace(); System.exit(2);}
+    }
+    @Override public void run(){try{start();}catch(Throwable t){t.printStackTrace();Runtime.getRuntime().halt(3);}}
+    private void start() throws Exception {
+        running=true;
+        init();
+        exercise();
+    }
+    private int ticks;
+    @Override public void tick(){super.tick(); if(++ticks==40)try{exercise();}catch(Throwable t){t.printStackTrace();Runtime.getRuntime().halt(4);}}
+    private void exercise() throws Exception {
+        System.out.println("RENDERER "+glGetString(GL_RENDERER)+" "+glGetString(GL_VERSION)+" "+width+"x"+height);
+        Display.setVSyncEnabled(false);
+        options.musicVolume=0;
+        options.soundVolume=0;
+        options.fpsLimit=0;
+        options.viewDistance=Integer.getInteger("scene.view",0);
+        options.fancyGraphics=true;
+        options.advancedOpengl=false;
+        options.ambientOcclusion=true;
+        interactionManager=new SurvivalInteractionManager(this);
+        for(net.minecraft.block.Block block:net.minecraft.block.Block.BY_ID) if(block!=null&&block.id>96) System.out.println("MODBLOCK "+block.id+" "+block.getClass().getName());
+        startGame("world","world",777777L);
+        openScreen(null);
+        paused=false;
+        System.out.println("STARTED "+getWorldDebugInfo());
+        player.setPositionAndAngles(0.5,91,0.5,0,20);
+        world.setAllowedMobSpawns(false,false);
+        world.random.setSeed(777777L);
+        world.randomTickLCG=173;
+        for(int t=0;t<2;t++){
+            player.setPositionAndAngles(0.5,91,0.5,0,20);
+            openScreen(null);
+            paused=false;
+            tick();
+        }
+        player.setPositionAndAngles(0.5,91,0.5,0,20);
+        player.lastX=player.prevX=player.x;
+        player.lastY=player.prevY=player.y;
+        player.lastZ=player.prevZ=player.z;
+        player.lastYaw=player.yaw=0;player.lastPitch=player.pitch=20;
+        openScreen(null);
+        paused=false;
+        camera=player;
+        gameRenderer.render(0.5f);
+        int builds=0;
+        while(!worldRenderer.compileChunks(player,false)){
+            if (++builds>10000) throw new IllegalStateException("build did not settle");
+        }
+        System.out.println("BUILT "+builds);
+        if (!PACK) {
+            compareTerrain();
+            return;
+        }
+        for(Class<?> c=worldRenderer.getClass();c!=null;c=c.getSuperclass()) {
+            for(java.lang.reflect.Field f:c.getDeclaredFields()) if(f.getType()==RenderChunk[].class){
+                f.setAccessible(true);
+                RenderChunk[] sections=(RenderChunk[])f.get(worldRenderer);
+                if(sections!=null&&sections.length>0&&sections[0]!=null)
+                    System.out.println("BUILDER "+sections[0].getClass().getName()+" count="+sections.length);
+            }
+        }
+        report();
+        fixture();
+        int warm=Integer.getInteger("scene.warm",450);
+        int count=Integer.getInteger("scene.count",1200);
+        for(int i=0;i<warm;i++){
+            gameRenderer.render(0.5f);
+            if((i%100)==0)System.out.println("WARM "+i+" "+getRenderChunkDebugInfo());
+        }
+        glFinish();
+        report();
+        System.out.println("SCENE "+getRenderChunkDebugInfo()+" "+getRenderEntityDebugInfo()+" "+getWorldDebugInfo());
+        if (glGetError()!=0)throw new IllegalStateException("OpenGL state error");
+        capture();
+        long[] ns=new long[count];
+        long now=System.nanoTime(),start=now;
+        for(int i=0;i<count;i++){
+            gameRenderer.render(0.5f);
+            glFinish();
+            long end=System.nanoTime();
+            ns[i]=end-now;
+            now=end;
+        }
+        if (glGetError()!=0) throw new IllegalStateException("OpenGL error");
+        System.out.println("END "+getRenderChunkDebugInfo()+" "+getRenderEntityDebugInfo());
+        capture();
+        Arrays.sort(ns);
+        System.out.println("MEASURED count="+count+" wall="+(now-start)+" fps="+(1e9*count/(now-start))+
+            " medianMS="+ns[(count-1)/2]/1e6+" p99MS="+ns[(int)Math.ceil(0.99*count)-1]/1e6);
+        report();
+        worldRenderer.reload();
+        report();
+        System.out.flush();
+        Runtime.getRuntime().halt(0);
+    }
+    // Switch only submission in a paused private world. World and renderer callbacks
+    // remain attached. Controls must agree on either side of a candidate frame.
+    private void compareTerrain() throws Exception {
+        int warm=Integer.getInteger("scene.warm",450);
+        int count=Integer.getInteger("scene.count",1200);
+        for(int i=0;i<warm;i++){
+            gameRenderer.render(0.5f);
+            if((i%100)==0)System.out.println("WARM "+i+" "+getRenderChunkDebugInfo());
+        }
+        glFinish();
+        System.out.println("SCENE "+getRenderChunkDebugInfo()+" "+getRenderEntityDebugInfo()+" "+getWorldDebugInfo());
+        if (glGetError()!=0)throw new IllegalStateException("OpenGL state error");
+        capture();
+        Class<?> renderer=Class.forName("dev.boron.Renderer");
+        java.lang.reflect.Field f=renderer.getDeclaredField("scene");
+        f.setAccessible(true);
+        Object scene=f.get(null);
+        if(scene==null)throw new AssertionError("no renderer");
+        long[][] nanos=new long[2][count];
+        int wins=0;
+        for(int i=-64;i<count;i++){
+            for(int j=0;j<2;j++){
+                int arm=(i+j)&1;
+                f.set(null,arm==0?null:scene);
+                long start=System.nanoTime();
+                gameRenderer.render(.5f);
+                glFinish();
+                if(i>=0)nanos[arm][i]=System.nanoTime()-start;
+            }
+            if(i>=0 && nanos[0][i]>nanos[1][i]) wins++;
+        }
+        f.set(null,scene);
+        if(glGetError()!=0)throw new AssertionError("GL error");
+        long[] diff=new long[count];
+        for(int i=0;i<count;i++)diff[i]=nanos[0][i]-nanos[1][i];
+        Arrays.sort(diff);
+        System.out.println("PAIRS wins="+wins+" n="+count+" medianGainNS="+diff[count/2]);
+        for(int arm=0;arm<2;arm++){
+            long[] ns=nanos[arm];long elapsed=0;
+            for(long value:ns) elapsed+=value;
+            Arrays.sort(ns);
+            System.out.println("MEASURED arm="+arm+" fps="+(1e9*count/elapsed)+" medianMS="+ns[count/2]/1e6+" p99MS="+ns[(int)Math.ceil(.99*count)-1]/1e6);
+        }
+        System.out.println("STATS "+renderer.getMethod("stats").invoke(null));
+        int n=0;
+        for(int yaw:new int[]{0,65,109,-137,180,-70,15,25,35,45,55,95,125,155,165,-10,-30,-60,-90,-120,-160,230,260,295}){
+            player.lastPitch=player.pitch= n<6?20:n<12?55:n<18?0:78;
+            player.lastYaw=player.yaw=yaw;
+            for(int i=0;i<24;i++)gameRenderer.render(.5f);
+            for(char arm:new char[]{'A','B','A'}){
+                f.set(null,arm=='A'?null:scene);
+                gameRenderer.render(.5f);
+                glFinish();
+                System.out.println("ANGLE="+yaw+" "+arm);
+                capture();
+            }
+            f.set(null,scene);
+            n++;
+        }
+        for(int k=0;k<40;k++){
+            int z=(k<=20?k:40-k)*2;
+            player.lastZ=player.prevZ=player.z=0.5+z;
+            gameRenderer.render(.5f);
+            for (int i=0; !worldRenderer.compileChunks(player,false); i++) {
+                if (i>10000) throw new IllegalStateException("moving build did not settle");
+            }
+            for(int i=0;i<4;i++) gameRenderer.render(.5f);
+        }
+        if(glGetError()!=0)throw new AssertionError("movement");
+        System.out.println("MOVED "+renderer.getMethod("stats").invoke(null));
+        worldRenderer.reload();
+        System.out.println("RESET "+renderer.getMethod("stats").invoke(null));
+        System.out.flush();
+        Runtime.getRuntime().halt(0);
+    }
+
+    // Render two adjacent sections, one with mod callbacks, then retire queued work.
+    void fixture() throws Exception {
+        int pipe=0;
+        for(net.minecraft.block.Block b:net.minecraft.block.Block.BY_ID) if(b!=null && (b.getClass().getName().endsWith(".BlockWoodenPipe")||b.getClass().getName().endsWith(".BlockGenericPipe"))) pipe=b.id;
+        if(pipe==0||!net.minecraft.block.Block.BY_ID[118].getClass().getName().equals("ic2.BlockMachine")) throw new AssertionError("missing mod");
+        int base=glGenLists(6);
+        RenderChunk[] chunks={new RenderChunk(world,new ArrayList<>(),0,96,0,16,base),new RenderChunk(world,new ArrayList<>(),16,96,0,16,base+3)};
+        for(int x=0;x<32;x++) for(int z=0;z<16;z++) for(int y=96;y<112;y++)
+            if(world.getBlock(x,y,z)!=0) world.setBlockQuietly(x,y,z,0);
+        for(int x=9;x<23;x++)for(int z=4;z<=10;z++) world.setBlockQuietly(x,98,z,1);
+        world.setBlockQuietly(16,99,7,20);
+        world.setBlockQuietly(17,99,7,4);
+        for(int step=0;step<5;step++) {
+            int block = new int[]{0,118,pipe,118,0}[step];
+            world.setBlockQuietly(14,99,7,block);
+            if(world.getBlock(14,99,7)!=block) throw new AssertionError("wrong block");
+            for(RenderChunk chunk:chunks) {chunk.markDirty();chunk.compile();chunk.visible=true;}
+            glPushAttrib(GL_ALL_ATTRIB_BITS);
+            glMatrixMode(GL_PROJECTION);glPushMatrix();glLoadIdentity();
+            glOrtho(-8,8,-4.5,4.5,-100,100);
+            glMatrixMode(GL_MODELVIEW);glPushMatrix();glLoadIdentity();glRotatef(22,1,0,0);glRotatef(15,0,1,0);
+            glDisable(GL_LIGHTING);glDisable(GL_CULL_FACE);glDisable(GL_FOG);glEnable(GL_TEXTURE_2D);
+            glEnable(GL_DEPTH_TEST);glDepthMask(true);glClearColor(.1f,.18f,.4f,1);
+            glColor4f(1,1,1,1);
+            for(int frame=0;frame<3;frame++) {
+                glClear(GL_COLOR_BUFFER_BIT|GL_DEPTH_BUFFER_BIT);
+                for(int pass=0;pass<2;pass++) {
+                    if(pass==1){glEnable(GL_BLEND);glBlendFunc(GL_SRC_ALPHA,GL_ONE_MINUS_SRC_ALPHA);} else glDisable(GL_BLEND);
+                    textureManager.bind(textureManager.load("/terrain.png"));
+                    ChunkRenderer group=new ChunkRenderer();
+                    group.init(0,0,0,16,99,7);
+                    for(RenderChunk c:chunks) if(c.getGlList(pass)>=0)group.addGlList(c.getGlList(pass));
+                    group.render();
+                }
+                glFinish();
+                Thread.sleep(12);
+            }
+            System.out.println("FIXTURE step="+step+" block="+block);
+            capture();
+            report();
+            glMatrixMode(GL_MODELVIEW);glPopMatrix();glMatrixMode(GL_PROJECTION);glPopMatrix();glMatrixMode(GL_MODELVIEW);glPopAttrib();
+        }
+        for(int t=0;t<18;t++) {
+            RenderChunk c=chunks[0];
+            world.setBlockQuietly(14,99,7,t%2==0?4:0);
+            c.markDirty();c.compile();
+        }
+        for(RenderChunk c:chunks)c.delete();
+        glDeleteLists(base,6);
+        Thread.sleep(50);
+        try {
+            Class.forName("dev.boron.Renderer").getMethod("submit",java.nio.IntBuffer.class).invoke(null,org.lwjgl.BufferUtils.createIntBuffer(0));
+        } catch(ClassNotFoundException absent){}
+        if(glGetError()!=0) throw new AssertionError("OpenGL after rebuild");
+        report();
+    }
+    void report() throws Exception {
+        try{System.out.println("BORON_FIXTURE "+Class.forName("dev.boron.Renderer").getMethod("stats").invoke(null));}catch(ClassNotFoundException absent){}
+    }
+    private int shot;
+    private void capture() throws Exception {
+        ByteBuffer buf=org.lwjgl.BufferUtils.createByteBuffer(width*height*4);
+        glReadPixels(0,0,width,height,GL_RGBA,GL_UNSIGNED_BYTE,buf);
+        if(glGetError()!=0)throw new IllegalStateException("image not read");
+        System.out.println("POS "+player.x+" "+player.y+" "+player.z+" "+player.pitch+" "+player.yaw+" "+screen+" "+world.getSeed());
+
+        java.util.zip.CRC32 crc=new java.util.zip.CRC32();
+        java.util.HashSet<Integer> colors=new java.util.HashSet<>();
+        for (int i=0;i<buf.limit();i+=128)colors.add(buf.getInt(i));
+        byte[] bytes=new byte[buf.limit()];
+        buf.duplicate().get(bytes);
+        java.nio.file.Files.write(java.nio.file.Paths.get((PACK?"image":"shot")+(shot++)+".rgba"),bytes);
+        crc.update(buf);
+        System.out.println("IMAGE "+crc.getValue()+" colors "+colors.size());
+        if (colors.size()<16)throw new IllegalStateException("blank frame");
+    }
+}

@@ -1,0 +1,87 @@
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+/** Offline evidence check, run with JDK 21 outside the game. */
+final class Frames {
+    private record Trial(Path game, List<String> log) {
+        static Trial read(Path dir) throws IOException {
+            Path stdout = Files.isRegularFile(dir.resolve("out")) ? dir.resolve("out") : dir.resolve("stdout");
+            Trial t = new Trial(dir.resolve(".minecraft"),
+                    Files.readAllLines(stdout, StandardCharsets.ISO_8859_1));
+            t.require("RENDERER ", "960x540");
+            t.require("MEASURED ", "fps=");
+            return t;
+        }
+
+        void require(String prefix, String text) {
+            if (log.stream().noneMatch(line -> line.startsWith(prefix) && line.contains(text)))
+                throw new AssertionError("Missing " + prefix + text + " in " + game);
+        }
+
+        Path frame(String prefix, int i) throws IOException {
+            Path path = game.resolve(prefix + i + ".rgba");
+            if (Files.size(path) != 960L*540*4) throw new AssertionError("Wrong size " + path);
+            return path;
+        }
+    }
+
+    private static void equal(Path a, Path b) throws IOException {
+        long byteIndex = Files.mismatch(a,b);
+        if (byteIndex != -1) throw new AssertionError(a + " differs from " + b + " at byte " + byteIndex);
+    }
+
+    private static void stock(Trial t) throws IOException {
+        t.require("PAIRS ", "medianGainNS=");
+        t.require("MEASURED arm=0 ", "p99MS=");
+        t.require("MEASURED arm=1 ", "p99MS=");
+        t.require("RESET ", "inactive");
+        if (t.log.stream().noneMatch(s -> s.matches("MOVED .*reused=[1-9]\\d* .*drawn=[1-9]\\d* culled=[1-9]\\d* .*")))
+            throw new AssertionError("No evidence of reuse, indexed drawing and occlusion");
+        for (int i=0; i<24; i++) {
+            Path before = t.frame("shot", 1+3*i);
+            equal(before,t.frame("shot", 3+3*i));
+            equal(before,t.frame("shot", 2+3*i));
+        }
+        System.out.println("24 stable original / indexed / original views matched");
+    }
+
+    private static void pack(Trial control, Trial candidate) throws IOException {
+        if (Files.exists(control.game.resolve("mods/boron.jar")) ||
+                control.log.stream().anyMatch(s -> s.startsWith("BORON_READY ")))
+            throw new AssertionError("Pack control contains Boron");
+        equal(control.game.resolve("mods/lazuria-loader-b1.7.3-client-0.1.0.jar"),
+                candidate.game.resolve("mods/lazuria-loader-b1.7.3-client-0.1.0.jar"));
+        for (Trial t : List.of(control,candidate)) {
+            t.require("BUILDER ", "count=");
+            t.require("MODBLOCK 118 ", "ic2.BlockMachine");
+            t.require("FIXTURE step=1 ", "block=118");
+            t.require("FIXTURE step=2 ", "block=");
+            t.require("FIXTURE step=4 ", "block=0");
+            equal(t.frame("image",0), t.frame("image",4));
+            equal(t.frame("image",1), t.frame("image",3));
+            for (int i=0; i<3; i++) for (int j=i+1; j<3; j++) {
+                if (Files.mismatch(t.frame("image",i), t.frame("image",j)) == -1)
+                    throw new AssertionError("Missing visual change between states " + i + " and " + j);
+            }
+        }
+        if (candidate.log.stream().noneMatch(s -> s.matches("BORON_FIXTURE .*pending=0 .*custom=3 "
+                + "uploaded=[1-9]\\d* .*pages=0 live=0 .*drawn=[1-9]\\d* .*original=[1-9]\\d* .*")))
+            throw new AssertionError("No mixed draw and release witness");
+        for (int i=0; i<7; i++) equal(control.frame("image",i),candidate.frame("image",i));
+        System.out.println("5 mixed-section states and 2 game frames matched");
+    }
+
+    public static void main(String[] args) throws IOException {
+        if (args.length!=2 && args.length!=3)
+            throw new IllegalArgumentException("Frames.java boron.jar candidate [pack-control]");
+        Trial candidate = Trial.read(Path.of(args[1]));
+        equal(Path.of(args[0]),candidate.game.resolve("mods/boron.jar"));
+        for (String target : List.of("SECTION", "GROUP", "STREAM", "WORLD"))
+            candidate.require("BORON_RENDER " + target + " ", "");
+        if (args.length==2) stock(candidate);
+        else pack(Trial.read(Path.of(args[2])),candidate);
+    }
+}

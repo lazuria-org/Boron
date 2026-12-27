@@ -42,6 +42,20 @@ public final class MeshPatchTest {
 
         try (JarFile jar = new JarFile(args[0]);
              InputStream in = jar.getInputStream(jar.getJarEntry("dk.class"))) {
+            for (RenderPatch.Target target : RenderPatch.Target.values()) {
+                try (InputStream original = jar.getInputStream(jar.getJarEntry(target.official+".class"))) {
+                    RenderPatch render = new RenderPatch(target,true);
+                    ClassWriter raw = new ClassWriter(0);
+                    new ClassReader(original).accept(raw,0);
+                    byte[] first = render.transform(target.official,raw.toByteArray());
+                    require(first!=null, "missing graphical hook "+target);
+                    require(render.transform(target.official,first)==null, "duplicate graphical hook "+target);
+                    if (target==RenderPatch.Target.SECTION) {
+                        require(new RenderPatch(target,false).transform(target.official,raw.toByteArray())==null,
+                            "unknown pack was treated as reviewed");
+                    }
+                }
+            }
             ClassNode type = new ClassNode();
             new ClassReader(in).accept(type, 0);
             MeshPatch patch = new MeshPatch();
@@ -56,6 +70,8 @@ public final class MeshPatchTest {
                 ClassWriter changed = new ClassWriter(0);
                 type.accept(changed);
                 require(patch.transform("dk", changed.toByteArray()) == null, "modified builder accepted");
+                require(new RenderPatch(RenderPatch.Target.SECTION,true).transform("dk",changed.toByteArray())==null,
+                    "modified builder reached the graphical patch");
                 System.out.println("Terrain adapter checks passed");
                 return;
             }

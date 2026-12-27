@@ -7,6 +7,7 @@ deps=${BORON_DEPS:-$HOME/.local/share/lazuria/boron-173}
 if [[ ${1:-} == setup ]]; then
   src=$(realpath "${2:?built LazuriaLoader tree}")
   files=("$src"/target/loader/dist/lazuria-loader-b1.7.3-{client,server}-0.1.0.jar
+         "$src"/local/loader-deps/lwjgl-2.9.3.jar
          "$src"/local/loader-deps/asm{,-tree}-9.10.1.jar "$src/src/playtest/resources/original/hazards.tsv")
   for file in "${files[@]}"; do test -s "$file" || { echo "Missing $file" >&2; exit 2; }; done
   mkdir -p "$(dirname "$deps")"
@@ -17,12 +18,18 @@ if [[ ${1:-} == setup ]]; then
   exit 0
 fi
 if [[ -f $deps/SHA256SUMS ]]; then (cd "$deps" && sha256sum --quiet -c SHA256SUMS); fi
+lwjgl="$deps/lwjgl-2.9.3.jar"
+if [[ ! -e $lwjgl ]]; then lwjgl=${BORON_LWJGL:-$HOME/.local/share/lazuria/boron-render-api/lwjgl-2.9.3.jar}; fi
+if ! printf '%s  %s\n' 527d509f60132e5b2653c7fc0f8cf299d6f698f4a8013342bef47705dc57ed3f "$lwjgl" | sha256sum -c --quiet -; then
+  echo 'Set BORON_LWJGL to the reviewed lwjgl-2.9.3.jar from the loader or run setup in a fresh BORON_DEPS.' >&2
+  exit 2
+fi
 work=$(mktemp -d /dev/shm/boron.XXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p build "$work/classes"
 compile() { javac -proc:none --release 8 -Xlint:all,-options -Werror -encoding UTF-8 "$@"; }
 find src/main/java -name '*.java' | LC_ALL=C sort >"$work/sources"
-compile -d "$work/classes" -cp "$deps/*" @"$work/sources"
+compile -d "$work/classes" -cp "$lwjgl:$deps/*" @"$work/sources"
 cp -R src/main/resources/. "$work/classes/"
 jar --create --date=2020-01-01T00:00:00Z --file "$work/boron.jar" -C "$work/classes" .
 install -m644 "$work/boron.jar" "build/.boron-$$.jar"
@@ -34,6 +41,7 @@ case ${1:-build} in
     if [[ $1 != playtest ]]; then
       compile -d "$work/tests" -cp "$work/boron.jar:$deps/*" src/test/java/dev/boron/*.java
       java -cp "$work/tests:$work/boron.jar" dev.boron.IndexTest
+      java -cp "$work/tests:$work/boron.jar" dev.boron.RendererTest
     fi
     if [[ $1 != test ]]; then
       "$sdk/playtest" test
