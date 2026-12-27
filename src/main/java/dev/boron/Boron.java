@@ -18,6 +18,8 @@ public final class Boron implements Adapter {
         }
         String ns = client ? "clientOfficial" : "serverOfficial";
         install(context, ns, client ? "ok" : "he", "provider", new ProviderPatch());
+        install(context, ns, client ? "qj" : "jx", "region",
+            new RegionPatch(context.mappings().mapClass(ns, client ? "hz" : "fh")));
         if (client) {
             install(context, ns, "dr", "visibility", new VisibilityPatch());
             boolean stock = MeshPatch.stock(context.archives());

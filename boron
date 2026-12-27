@@ -1,8 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
+launch=$PWD
 cd "$(dirname "$0")"
 export JAVA_HOME=${JAVA_HOME:-$HOME/.local/share/jdk/21}
 export PATH=$JAVA_HOME/bin:$PATH
+if [[ ${1:-} == prepare ]]; then
+  artifacts=${WORLDLINE_HOME:-$HOME/.local/share/worldline/independent-3}/inputs/artifacts
+  server=$(realpath "${SERVER_JAR:-$artifacts/minecraft-b1.7.3-server.jar}")
+  java8=$(realpath "${GAME_JDK:-$HOME/.local/share/jdk/8}/bin/java")
+  work=$(mktemp -d /dev/shm/boron.XXXXXX)
+  trap 'rm -rf -- "$work"' EXIT
+  cp -- "$server" "$work/server.jar"
+  printf '%s  %s\n' 033a127e4a25a60b038f15369c89305a3d53752242a1cff11ae964954e79ba4d "$work/server.jar" | sha256sum -c --quiet -
+  javac -proc:none --release 8 -Xlint:all,-options -Werror -cp "$work/server.jar" -d "$work" src/tools/prepare/Prepare.java
+  shift
+  cd "$launch"
+  "$java8" -Xmx1g -cp "$work:$work/server.jar" Prepare "$@"
+  exit 0
+fi
 deps=${BORON_DEPS:-$HOME/.local/share/lazuria/boron-173}
 if [[ ${1:-} == setup ]]; then
   src=$(realpath "${2:?built LazuriaLoader tree}")
@@ -42,6 +57,7 @@ case ${1:-build} in
       compile -d "$work/tests" -cp "$work/boron.jar:$deps/*" src/test/java/dev/boron/*.java
       java -cp "$work/tests:$work/boron.jar" dev.boron.IndexTest
       java -cp "$work/tests:$work/boron.jar" dev.boron.RendererTest
+      java -cp "$work/tests:$work/boron.jar" dev.boron.SectorTest
     fi
     if [[ $1 != test ]]; then
       "$sdk/playtest" test
@@ -52,6 +68,15 @@ case ${1:-build} in
       "$sdk/wl" check "$work/boron.jar" "$work/driver.jar"
     fi ;;
   chamber|bench|profile)
+    if [[ $1 == chamber && $2 == saves ]]; then
+      artifacts=${WORLDLINE_HOME:-$HOME/.local/share/worldline/independent-3}/inputs/artifacts
+      compile -d "$work/tests" -cp "$work/boron.jar:$deps/*" src/test/java/dev/boron/{SectorTest,RegionPatchTest}.java
+      "${GAME_JDK:-$HOME/.local/share/jdk/8}/bin/java" -cp "$work/tests:$work/boron.jar:$deps/*" \
+        dev.boron.RegionPatchTest "${WL_REFERENCE_JAR:-$artifacts/minecraft-b1.7.3-client.jar}" \
+        "${SERVER_JAR:-$artifacts/minecraft-b1.7.3-server.jar}" "$work"
+      bash src/playtest/prepare.sh "$work"
+      exit 0
+    fi
     sdk=${WORLDLINE_SDK:-$HOME/.local/share/worldline/v1}
     mode=$1
     if [[ $mode == bench ]]; then mode=lab; fi
