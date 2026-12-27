@@ -114,7 +114,7 @@ public final class RendererTest {
             check(((wall.connectivity(scratch)&2)!=0)==(hole!=-1), "section aperture");
         }
         Portals graph = new Portals();
-        Portals.Node center = null, rim = null, farRim = null;
+        Portals.Node center = null, rim = null, farRim = null, interior = null;
         for (int x=-2; x<=2; x++) for (int y=-2; y<=2; y++) for (int z=-2; z<=2; z++) {
             SectionMesh mesh = new SectionMesh(1,x*16,(y+3)*16,z*16);
             Arrays.fill(mesh.solid,-1L);
@@ -124,10 +124,12 @@ public final class RendererTest {
             if (y==0 && z==0 && x==0) center = n;
             if (y==0 && z==0 && x==-2) rim = n;
             if (y==0 && z==0 && x==2) farRim = n;
+            if (y==-1 && z==0 && x==0) interior = n;
         }
         graph.update(-6,3,0);
         check(rim.visible && !center.visible, "sealed center");
         check(farRim.visible, "far boundary raster seam");
+        check(interior.visible, "inner layer above the exposed floor");
         graph.update(0,3,0);
         check(center.visible, "camera inside section");
         graph.remove(rim);
@@ -141,6 +143,7 @@ public final class RendererTest {
 
     public static void main(String[] args) {
         geometry();
+        SurfaceTest.run();
         transforms();
         ranges();
         visibility();

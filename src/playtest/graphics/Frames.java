@@ -47,12 +47,19 @@ final class Frames {
         t.require("MEASURED arm=0 ", "p99MS=");
         t.require("MEASURED arm=1 ", "p99MS=");
         t.require("RESET ", "inactive");
+        t.require("SWEEP seed=1703 ", "matched=1200");
         if (t.log.stream().noneMatch(s -> s.matches("MOVED .*reused=[1-9]\\d* .*drawn=[1-9]\\d* culled=[1-9]\\d* .*")))
             throw new AssertionError("No evidence of reuse, indexed drawing and occlusion");
         long calls = t.value("STATS ", "multi");
         long layers = t.value("STATS ", "batched");
         if (calls <= 0 || layers <= calls || layers > t.value("STATS ", "drawn"))
             throw new AssertionError("No cross-section draw reduction");
+        long live = t.value("STATS ", "live");
+        long bytes = t.value("STATS ", "reserved");
+        if (t.value("STATS ", "faces") <= 0 || bytes < live*16 || bytes >= live*36)
+            throw new AssertionError("No compact terrain mesh");
+        if (t.value("MOVED ", "queued") != 0 || t.value("MOVED ", "pending") != 0)
+            throw new AssertionError("Unfinished mesh jobs");
         long samples = t.value("PAIRS ", "n");
         long wins = t.value("PAIRS ", "wins");
         if (samples < 1 || wins <= samples/2 || wins > samples || t.value("PAIRS ", "medianGainNS") <= 0)
@@ -94,7 +101,8 @@ final class Frames {
         if (candidate.log.stream().noneMatch(s -> s.matches("BORON_FIXTURE .*pending=0 .*custom=3 "
                 + "uploaded=[1-9]\\d* .*pages=0 live=0 .*drawn=[1-9]\\d* .*original=[1-9]\\d* .*")))
             throw new AssertionError("No mixed draw and release witness");
-        if (candidate.value("BORON_FIXTURE ", "batched") != 0 || candidate.value("BORON_FIXTURE ", "multi") != 0)
+        if (candidate.log.stream().filter(s -> s.startsWith("BORON_FIXTURE submitted="))
+                .anyMatch(s -> !s.contains(" multi=0 batched=0 ")))
             throw new AssertionError("Stock shader active in pack");
         for (int i=0; i<7; i++) equal(control.frame("image",i),candidate.frame("image",i));
         System.out.println("5 mixed-section states and 2 game frames matched");

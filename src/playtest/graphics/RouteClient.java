@@ -196,10 +196,51 @@ public final class RouteClient extends Minecraft {
         }
         if(glGetError()!=0)throw new AssertionError("movement");
         System.out.println("MOVED "+renderer.getMethod("stats").invoke(null));
+        sweep(f,scene);
         worldRenderer.reload();
         System.out.println("RESET "+renderer.getMethod("stats").invoke(null));
         System.out.flush();
         Runtime.getRuntime().halt(0);
+    }
+
+    // Compare terrain with the HUD off. The vignette adapts to camera altitude
+    // across render calls even when ticks are paused.
+    private void sweep(java.lang.reflect.Field field, Object scene) throws Exception {
+        ByteBuffer before=org.lwjgl.BufferUtils.createByteBuffer(W*H*4);
+        ByteBuffer actual=org.lwjgl.BufferUtils.createByteBuffer(W*H*4);
+        ByteBuffer after=org.lwjgl.BufferUtils.createByteBuffer(W*H*4);
+        Random random=new Random(1703);
+        double[] heights={92.62,57.625,67.325,129.031,80.125,105,45.9,63.1};
+        boolean hud=options.hideGui;
+        options.hideGui=true;
+        for (int i=0; i<1200; i++) {
+            player.lastY=player.prevY=player.y=heights[i/30%heights.length];
+            player.lastX=player.prevX=player.x=i%5==0 ? 0.5 : random.nextDouble()*7+.1;
+            player.lastZ=player.prevZ=player.z=i%5==0 ? 0.5 : random.nextDouble()*7+.1;
+            player.lastYaw=player.yaw=random.nextFloat()*360f-180f;
+            player.lastPitch=player.pitch=random.nextFloat()*170f-85f;
+            gameRenderer.render(.5f);
+            for (int j=0; !worldRenderer.compileChunks(player,false); j++) {
+                if (j>10000) throw new IllegalStateException("sweep build did not settle");
+            }
+            for (int j=0; j<16; j++) gameRenderer.render(.5f);
+            sample(field,null,before);
+            sample(field,scene,actual);
+            sample(field,null,after);
+            field.set(null,scene);
+            if (!before.equals(after)) throw new AssertionError("Unstable sweep control "+i);
+            if (!actual.equals(before)) throw new AssertionError("Terrain differs at sweep "+i
+                    +" position "+player.x+" "+player.y+" "+player.z+" angles "+player.yaw+" "+player.pitch);
+        }
+        options.hideGui=hud;
+        System.out.println("SWEEP seed=1703 matched=1200");
+    }
+
+    private void sample(java.lang.reflect.Field field, Object scene, ByteBuffer frame) throws Exception {
+        field.set(null,scene);
+        gameRenderer.render(.5f);
+        glReadPixels(0,0,W,H,GL_RGBA,GL_UNSIGNED_BYTE,frame);
+        if (glGetError()!=0 || field.get(null)!=scene) throw new AssertionError("Invalid sweep sample");
     }
 
     private void bracket(java.lang.reflect.Field field, Object scene, String view) throws Exception {
