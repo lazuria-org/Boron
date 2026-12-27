@@ -1,0 +1,8 @@
+game = "b1.7.3"
+classpath = ["build/boron.jar"]
+
+[runtime]
+enabled = false
+
+[report]
+reporters = ["default", "agent", "json", "junit"]
