@@ -84,6 +84,16 @@ final class SectionMesh {
             transform[operations++] = z;
         }
 
+        boolean standardTransform() {
+            if (operations != 16 || transform[0] != 0 || transform[4] != 0
+                    || transform[8] != 1 || transform[12] != 0) return false;
+            for (int i=1; i<4; i++) {
+                if (!Float.isFinite(transform[i]) || transform[4+i] != -8
+                        || transform[8+i] != 1.000001f || transform[12+i] != 8) return false;
+            }
+            return true;
+        }
+
         boolean capture(int[] data, int used, int vertices, int primitive) {
             if (words != null || vertices <= 0 || vertices > 98304 || used != vertices*8
                     || primitive != 7 || data.length < used) return false;

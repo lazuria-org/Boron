@@ -40,7 +40,7 @@ public final class Renderer {
         int inFlight, eyeX, eyeY, eyeZ;
         long submitted, retired, declined, custom, drawn, hidden, original, groups;
 
-        Scene() {
+        Scene(boolean stock) {
             int n = Math.max(1,Math.min(4,Runtime.getRuntime().availableProcessors()-1));
             workers = new ThreadPoolExecutor(n,n,10,TimeUnit.SECONDS,new ArrayBlockingQueue<>(LIMIT),r -> {
                 Thread t = new Thread(r,"Boron mesh");
@@ -48,7 +48,7 @@ public final class Renderer {
                 return t;
             });
             workers.allowCoreThreadTimeOut(true);
-            buffers.start();
+            buffers.start(stock);
         }
 
         void drop(int id) {
@@ -124,6 +124,7 @@ public final class Renderer {
                 +" custom="+custom+" uploaded="+buffers.uploads+" freed="+buffers.frees
                 +" reused="+buffers.reused+" pages="+buffers.pageCount()+" live="+buffers.live
                 +" peak="+buffers.peak+" drawn="+drawn+" culled="+hidden+" original="+original
+                +" multi="+buffers.batch.calls+" batched="+buffers.batch.sections
                 +" groups="+groups+" spans="+batches.spans+" listBatches="+batches.calls+" lists="+batches.commands;
         }
 
@@ -172,7 +173,7 @@ public final class Renderer {
         if (scene!=null) scene.drop(id);
     }
 
-    public static void begin(int id,int x,int y,int z,boolean dirty) {
+    public static void begin(int id,int x,int y,int z,boolean dirty,boolean stock) {
         layer = null;
         current = null;
         if (!dirty || unsupported) return;
@@ -181,7 +182,7 @@ public final class Renderer {
                 unsupported = true;
                 return;
             }
-            scene = new Scene();
+            scene = new Scene(stock);
         }
         scene.drop(id);
         if (id<=0 || ((x|y|z)&15)!=0 || y<0 || y>112) return;

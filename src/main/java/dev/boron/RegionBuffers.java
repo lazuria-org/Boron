@@ -77,7 +77,11 @@ final class RegionBuffers {
         }
     }
 
-    void start() {
+    final TerrainBatch batch = new TerrainBatch();
+    private boolean multi;
+
+    void start(boolean stock) {
+        if (stock) batch.open();
         IntBuffer indices = BufferUtils.createIntBuffer(PAGE/4*6);
         for (int v=0; v<PAGE; v+=4)
             indices.put(v).put(v+1).put(v+2).put(v).put(v+2).put(v+3);
@@ -157,6 +161,7 @@ final class RegionBuffers {
     int pageCount() { return pages; }
 
     void close() {
+        batch.close();
         for (Slab slab : slabs) glDeleteBuffers(slab.id);
         slabs.clear();
         if (index!=0) glDeleteBuffers(index);
@@ -166,6 +171,7 @@ final class RegionBuffers {
     }
 
     void begin() {
+        multi = batch.available();
         glPushClientAttrib(GL_CLIENT_VERTEX_ARRAY_BIT);
         glEnableClientState(GL_VERTEX_ARRAY);
         glEnableClientState(GL_TEXTURE_COORD_ARRAY);
@@ -176,6 +182,7 @@ final class RegionBuffers {
     }
 
     void end() {
+        batch.end();
         glPopClientAttrib();
         bound = null;
     }
@@ -183,19 +190,26 @@ final class RegionBuffers {
     private Slab bound;
     void draw(Slice slice) {
         if (slice.page.slab!=bound) {
+            batch.flush();
             bound = slice.page.slab;
             glBindBuffer(GL_ARRAY_BUFFER,bound.id);
             glVertexPointer(3,GL_FLOAT,STRIDE,0L);
             glTexCoordPointer(2,GL_FLOAT,STRIDE,12L);
             glColorPointer(4,GL_FLOAT,STRIDE,20L);
         }
+        int base = slice.page.offset*PAGE+slice.first;
+        if (multi && slice.layer.standardTransform()) {
+            batch.add(base, slice.layer);
+            return;
+        }
+        batch.end();
         glPushMatrix();
         float[] t = slice.layer.transform;
         for (int i=0; i<slice.layer.operations; i+=4) {
             if (t[i]==0) glTranslatef(t[i+1],t[i+2],t[i+3]);
             else glScalef(t[i+1],t[i+2],t[i+3]);
         }
-        GL32.glDrawElementsBaseVertex(GL_TRIANGLES,slice.layer.count,GL_UNSIGNED_INT,0L,slice.page.offset*PAGE+slice.first);
+        GL32.glDrawElementsBaseVertex(GL_TRIANGLES,slice.layer.count,GL_UNSIGNED_INT,0L,base);
         glPopMatrix();
     }
 }

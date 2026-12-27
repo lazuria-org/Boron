@@ -130,7 +130,8 @@ final class RenderPatch implements ClassTransform, Opcodes {
         for (String f : new String[]{base,n?"f_15776200":"c",n?"f_87776890":"d",n?"f_10751561":"e"})
             if (!field(c,enter,f,"I")) return false;
         if (!field(c,enter,n?"f_51933456":"u","Z")) return false;
-        enter.add(call("begin","(IIIIZ)V"));
+        enter.add(new InsnNode(skip ? ICONST_1 : ICONST_0));
+        enter.add(call("begin","(IIIIZZ)V"));
         build.instructions.insert(enter);
         for (AbstractInsnNode op : build.instructions.toArray())
             if (op.getOpcode()==RETURN) build.instructions.insertBefore(op,call("finish","()V"));
