@@ -26,7 +26,11 @@ or dependency on Aero. The game still owns the world and the block callbacks.
   Other providers and renderers keep their own behavior. A pack can leave
   the terrain path inactive. Check the log before crediting Boron with a gain.
 
-See [the active terrain renderer and frame tests](docs/renderer.md),
+The renderer reuses up to 8 MiB of detached vertex arrays per scene. This
+limit covers spare arrays only. Boron adds no native runtime dependency.
+
+See [the current optimization results and limits](docs/optimization.md),
+[the terrain renderer and frame tests](docs/renderer.md),
 [the earlier terrain measurements](docs/terrain.md),
 [evidence and limits](docs/evidence.md) and
 [performance research](docs/research.md).

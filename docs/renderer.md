@@ -1,6 +1,8 @@
 # Terrain renderer on Beta 1.7.3
 
-Local evidence for Boron 5b804a7, December 27, 2026. The
+For the newer build, see [stream reuse and active-world checks](optimization.md).
+
+Earlier evidence for Boron 5b804a7, December 27, 2026. The
 [previous renderer](renderer-849113a.md) and
 [earlier CPU trials](terrain.md) used different artifacts.
 

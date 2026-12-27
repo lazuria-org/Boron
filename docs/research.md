@@ -15,7 +15,9 @@ on an observed path, measured including its overhead.
 | [FerriteCore](https://github.com/malte0811/FerriteCore/blob/main/summary.md), [ModernFix](https://github.com/embeddedt/ModernFix) | Share immutable data. Aero keeps one mesh and clip set, with reusable poses for equal animation phases. | Interleaved phase clocks, per-frame reset, cold and reused state. No mutable global asset registry. |
 
 [Boron terrain](terrain.md) filters a small set of buried cubes during
-section builds. The client retains its built-in terrain renderer. A trial
+section builds. The [renderer](renderer.md) can batch the resulting faces
+on supported clients. See the [current measurements](optimization.md) for
+scratch reuse, active travel and the remaining main-thread work. A trial
 that combined cloud submissions reduced draw calls and lost throughput.
 The product keeps the original cloud path.
 
