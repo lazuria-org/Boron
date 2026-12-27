@@ -133,7 +133,7 @@ public final class Renderer {
                 +" peak="+buffers.peak+" drawn="+drawn+" culled="+hidden+" original="+original
                 +" faces="+buffers.faces+" reserved="+buffers.reserved+" queued="+queued
                 +" multi="+buffers.batch.calls+" batched="+buffers.batch.sections
-                +" streamRaw="+streams.copied+" streamNew="+streams.allocated+" streamReuse="+streams.reused
+                +" mixed="+buffers.batch.mixed+" streamRaw="+streams.copied+" streamNew="+streams.allocated+" streamReuse="+streams.reused
                 +" groups="+groups+" spans="+batches.spans+" listBatches="+batches.calls+" lists="+batches.commands;
         }
 

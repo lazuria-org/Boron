@@ -29,6 +29,7 @@ final class RegionBuffers {
     }
 
     private static final int SLOTS = 32;
+    static final int SLABS = (MAX_PAGES + SLOTS - 1) / SLOTS;
     private final ArrayList<Slab> slabs = new ArrayList<>();
     private final class Slab {
         final int id = glGenBuffers();
@@ -211,7 +212,6 @@ final class RegionBuffers {
     private Slab bound;
     void draw(Slice slice) {
         if (slice.page.slab!=bound) {
-            batch.flush();
             bound = slice.page.slab;
             if (multi) batch.bind(bound.texture);
             else {

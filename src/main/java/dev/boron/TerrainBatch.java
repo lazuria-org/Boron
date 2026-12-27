@@ -13,7 +13,7 @@ import static org.lwjgl.opengl.GL31.*;
 import static org.lwjgl.opengl.GL30.GL_RGBA32UI;
 import static org.lwjgl.opengl.NVFogDistance.*;
 
-/** One ordered run of sections in the same vertex buffer. Owned by the render thread. */
+/** One ordered run of sections across terrain buffers. Owned by the render thread. */
 final class TerrainBatch {
     private static final int LIMIT = 256;
     // The four client matrix operations round at different boundaries. Collapsing the
@@ -21,7 +21,7 @@ final class TerrainBatch {
     private static final String VERTEX =
         "#version 400 compatibility\n"
         + "#extension GL_ARB_shader_draw_parameters : require\n"
-        + "uniform usamplerBuffer surface;\n"
+        + "uniform usamplerBuffer surface[" + RegionBuffers.SLABS + "];\n"
         + "uniform vec4 offsets[" + LIMIT + "];\n"
         + "void main() {\n"
         + "    precise mat4 m = gl_ModelViewMatrix;\n"
@@ -30,10 +30,10 @@ final class TerrainBatch {
         + "    m[3] = (m[0]*-8. + m[1]*-8.) + (m[2]*-8. + m[3]);\n"
         + "    m[0] *= 1.000001; m[1] *= 1.000001; m[2] *= 1.000001;\n"
         + "    m[3] = (m[0]*8. + m[1]*8.) + (m[2]*8. + m[3]);\n"
-        + "    uvec4 data = texelFetch(surface, gl_VertexID);\n"
+        + "    uvec4 data = texelFetch(surface[int(offsets[gl_DrawIDARB].w)], gl_VertexID);\n"
         + "    int key = int(data.x);\n"
         + "    vec4 v;\n"
-        + "    if (key < 0) v = vec4(uintBitsToFloat(texelFetch(surface, gl_VertexID-key).xyz), 1.);\n"
+        + "    if (key < 0) v = vec4(uintBitsToFloat(texelFetch(surface[int(offsets[gl_DrawIDARB].w)], gl_VertexID-key).xyz), 1.);\n"
         + "    else if (key >= (1 << 30)) v = vec4(vec3(key&1023, (key>>10)&1023, (key>>20)&1023)*(1./32.), 1.);\n"
         + "    else {\n"
         + "        int start = key >> 12;\n"
@@ -68,7 +68,11 @@ final class TerrainBatch {
     private final IntBuffer first = BufferUtils.createIntBuffer(LIMIT);
     private final IntBuffer counts = BufferUtils.createIntBuffer(LIMIT);
     private final FloatBuffer transforms = BufferUtils.createFloatBuffer(4*LIMIT);
-    private int program, offsets, oldTexture;
+    private int program, offsets;
+    private final int[] previous = new int[RegionBuffers.SLABS];
+    private final int[] textures = new int[RegionBuffers.SLABS];
+    private int count, unit;
+    long mixed;
     private boolean active;
     long calls, sections;
 
@@ -87,11 +91,15 @@ final class TerrainBatch {
             glGetProgram(candidate, GL_LINK_STATUS, ok);
             if (ok.get(0) == 0) return;
             offsets = glGetUniformLocation(candidate, "offsets[0]");
-            int sampler=glGetUniformLocation(candidate,"surface");
-            if (offsets >= 0 && sampler>=0) {
+            int[] samplers = new int[textures.length];
+            for (int i=0; i<samplers.length; i++) {
+                samplers[i]=glGetUniformLocation(candidate,"surface["+i+"]");
+                if (samplers[i]<0) return;
+            }
+            if (offsets>=0) {
                 int current=glGetInteger(GL_CURRENT_PROGRAM);
                 glUseProgram(candidate);
-                glUniform1i(sampler,1);
+                for (int i=0; i<samplers.length; i++) glUniform1i(samplers[i],i+1);
                 glUseProgram(current);
                 program = candidate;
             }
@@ -126,9 +134,21 @@ final class TerrainBatch {
         return texture;
     }
 
+    // Each slab stays on its own texture unit until this ordered run ends.
+    // The spare component of each offset selects its slab in the shader.
     void bind(int texture) {
-        glActiveTexture(GL_TEXTURE1);
-        if (!active) oldTexture = glGetInteger(GL_TEXTURE_BINDING_BUFFER);
+        for (int i=0; i<count; i++) {
+            if (textures[i]==texture) {
+                unit=i;
+                return;
+            }
+        }
+        if (count==textures.length) end();
+        if (count==1) mixed++;
+        unit=count++;
+        textures[unit]=texture;
+        glActiveTexture(GL_TEXTURE1+unit);
+        previous[unit]=glGetInteger(GL_TEXTURE_BINDING_BUFFER);
         glBindTexture(GL_TEXTURE_BUFFER,texture);
         glActiveTexture(GL_TEXTURE0);
     }
@@ -148,7 +168,7 @@ final class TerrainBatch {
         }
         first.put(base);
         counts.put(layer.vertices());
-        transforms.put(layer.transform, 1, 3).put(0f);
+        transforms.put(layer.transform, 1, 3).put((float)unit);
         if (!first.hasRemaining()) flush();
     }
 
@@ -170,10 +190,15 @@ final class TerrainBatch {
         if (active) {
             flush();
             glUseProgram(0);
-            glActiveTexture(GL_TEXTURE1);
-            glBindTexture(GL_TEXTURE_BUFFER,oldTexture);
+            active=false;
+        }
+        if (count>0) {
+            while (count>0) {
+                --count;
+                glActiveTexture(GL_TEXTURE1+count);
+                glBindTexture(GL_TEXTURE_BUFFER,previous[count]);
+            }
             glActiveTexture(GL_TEXTURE0);
-            active = false;
         }
     }
 
