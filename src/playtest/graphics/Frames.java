@@ -40,12 +40,13 @@ final class Frames {
         t.require("RESET ", "inactive");
         if (t.log.stream().noneMatch(s -> s.matches("MOVED .*reused=[1-9]\\d* .*drawn=[1-9]\\d* culled=[1-9]\\d* .*")))
             throw new AssertionError("No evidence of reuse, indexed drawing and occlusion");
-        for (int i=0; i<24; i++) {
+        for (int i=0; i<35; i++) {
             Path before = t.frame("shot", 1+3*i);
             equal(before,t.frame("shot", 3+3*i));
             equal(before,t.frame("shot", 2+3*i));
         }
-        System.out.println("24 stable original / indexed / original views matched");
+        t.require("PATH=39 ", "B");
+        System.out.println("24 views and 11 movement checkpoints matched both controls");
     }
 
     private static void pack(Trial control, Trial candidate) throws IOException {
@@ -58,7 +59,12 @@ final class Frames {
             t.require("BUILDER ", "count=");
             t.require("MODBLOCK 118 ", "ic2.BlockMachine");
             t.require("FIXTURE step=1 ", "block=118");
-            t.require("FIXTURE step=2 ", "block=");
+            if (t.log.contains("FIXTURE step=2 block=145"))
+                t.require("MODBLOCK 145 ", "buildcraft.transport.BlockWoodenPipe");
+            else {
+                t.require("FIXTURE step=2 ", "block=31655");
+                t.require("MODBLOCK 31655 ", "buildcraft.transport.BlockGenericPipe");
+            }
             t.require("FIXTURE step=4 ", "block=0");
             equal(t.frame("image",0), t.frame("image",4));
             equal(t.frame("image",1), t.frame("image",3));

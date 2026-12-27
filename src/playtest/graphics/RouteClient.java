@@ -176,14 +176,7 @@ public final class RouteClient extends Minecraft {
             player.lastPitch=player.pitch= n<6?20:n<12?55:n<18?0:78;
             player.lastYaw=player.yaw=yaw;
             for(int i=0;i<24;i++)gameRenderer.render(.5f);
-            for(char arm:new char[]{'A','B','A'}){
-                f.set(null,arm=='A'?null:scene);
-                gameRenderer.render(.5f);
-                glFinish();
-                System.out.println("ANGLE="+yaw+" "+arm);
-                capture();
-            }
-            f.set(null,scene);
+            bracket(f,scene,"ANGLE="+yaw);
             n++;
         }
         for(int k=0;k<40;k++){
@@ -194,6 +187,12 @@ public final class RouteClient extends Minecraft {
                 if (i>10000) throw new IllegalStateException("moving build did not settle");
             }
             for(int i=0;i<4;i++) gameRenderer.render(.5f);
+            if(k%4==0 || k==39) {
+                player.lastPitch=player.pitch=20;
+                player.lastYaw=player.yaw=k*9;
+                for(int i=0;i<48;i++)gameRenderer.render(.5f);
+                bracket(f,scene,"PATH="+k);
+            }
         }
         if(glGetError()!=0)throw new AssertionError("movement");
         System.out.println("MOVED "+renderer.getMethod("stats").invoke(null));
@@ -201,6 +200,19 @@ public final class RouteClient extends Minecraft {
         System.out.println("RESET "+renderer.getMethod("stats").invoke(null));
         System.out.flush();
         Runtime.getRuntime().halt(0);
+    }
+
+    private void bracket(java.lang.reflect.Field field, Object scene, String view) throws Exception {
+        for(char arm:new char[]{'A','B','A'}){
+            Object selected=arm=='A' ? null : scene;
+            field.set(null,selected);
+            gameRenderer.render(.5f);
+            glFinish();
+            if(field.get(null)!=selected) throw new AssertionError("Renderer changed during control");
+            System.out.println(view+" "+arm);
+            capture();
+        }
+        field.set(null,scene);
     }
 
     // Render two adjacent sections, one with mod callbacks, then retire queued work.
