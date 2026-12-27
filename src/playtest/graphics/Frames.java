@@ -7,11 +7,11 @@ import java.util.List;
 /** Offline evidence check, run with JDK 21 outside the game. */
 final class Frames {
     private record Trial(Path game, List<String> log) {
-        static Trial read(Path dir) throws IOException {
-            Path stdout = Files.isRegularFile(dir.resolve("out")) ? dir.resolve("out") : dir.resolve("stdout");
+        static Trial read(Path dir, String resolution) throws IOException {
+            Path stdout = Files.isRegularFile(dir.resolve("stdout")) ? dir.resolve("stdout") : dir.resolve("out");
             Trial t = new Trial(dir.resolve(".minecraft"),
                     Files.readAllLines(stdout, StandardCharsets.ISO_8859_1));
-            t.require("RENDERER ", "960x540");
+            t.require("RENDERER ", resolution);
             t.require("MEASURED ", "fps=");
             return t;
         }
@@ -74,14 +74,41 @@ final class Frames {
         System.out.println("24 views and 11 movement checkpoints matched both controls");
     }
 
-    private static void pack(Trial control, Trial candidate) throws IOException {
+    private static List<Path> archives(Path game) throws IOException {
+        var files = new java.util.ArrayList<Path>();
+        for (String name : List.of("mods", "jarmods", "coremods", "agent", "era125")) {
+            Path root = game.resolve(name);
+            if (!Files.exists(root)) continue;
+            try (var paths = Files.walk(root)) {
+                paths.filter(Files::isRegularFile)
+                        .filter(p -> p.toString().matches("(?i).*\\.(jar|zip)$"))
+                        .map(game::relativize).forEach(files::add);
+            }
+        }
+        files.sort(null);
+        return files;
+    }
+
+    private static void paired(Trial control, Trial candidate) throws IOException {
         if (Files.exists(control.game.resolve("mods/boron.jar")) ||
-                control.log.stream().anyMatch(s -> s.startsWith("BORON_READY ")))
-            throw new AssertionError("Pack control contains Boron");
+                control.log.stream().anyMatch(s -> s.startsWith("BORON_")))
+            throw new AssertionError("Boron in control");
+        List<Path> expected=archives(control.game);
+        List<Path> actual=archives(candidate.game);
+        if (!actual.remove(Path.of("mods","boron.jar")) || !actual.equals(expected))
+            throw new AssertionError("Different mod archives");
+        for (Path file : expected) equal(control.game.resolve(file),candidate.game.resolve(file));
+        if (!control.log.stream().filter(s -> s.startsWith("RENDERER ")).toList()
+                .equals(candidate.log.stream().filter(s -> s.startsWith("RENDERER ")).toList()))
+            throw new AssertionError("Different graphics devices");
         equal(control.game.resolve("mods/lazuria-loader-b1.7.3-client-0.1.0.jar"),
                 candidate.game.resolve("mods/lazuria-loader-b1.7.3-client-0.1.0.jar"));
+    }
+
+    private static void pack(Trial control, Trial candidate) throws IOException {
+        paired(control,candidate);
         for (Trial t : List.of(control,candidate)) {
-            t.require("BUILDER ", "count=");
+            t.require("BUILDER net.mine_diver.infsprites.proxy.WorldRendererProxy", "count=");
             t.require("MODBLOCK 118 ", "ic2.BlockMachine");
             t.require("FIXTURE step=1 ", "block=118");
             if (t.log.contains("FIXTURE step=2 block=145"))
@@ -108,14 +135,67 @@ final class Frames {
         System.out.println("5 mixed-section states and 2 game frames matched");
     }
 
+    private static void travel(Path jar, Trial control, Trial candidate, String order) throws IOException {
+        paired(control,candidate);
+        equal(jar,candidate.game.resolve("mods/boron.jar"));
+        for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
+            candidate.require("BORON_RENDER "+target+" ", "");
+        candidate.require("BORON_TERRAIN ", "");
+        if (candidate.value("STATS ", "multi")<=0 || candidate.value("STATS ", "pending")!=0)
+            throw new AssertionError("Inactive or unfinished travel geometry");
+        control.require("TRAVEL_FIXTURE ", "animals=0");
+        candidate.require("TRAVEL_FIXTURE ", "animals=0");
+        control.require("TRAVEL a ", order+" complete");
+        candidate.require("TRAVEL b ", order+" complete");
+        List<String> builds=control.log.stream().filter(s -> s.startsWith("REBUILT ")).toList();
+        if (builds.size()!=8 || builds.stream().anyMatch(s -> !s.matches("REBUILT [1-9]\\d* settled=\\d+ pending=\\d+"))
+                || !builds.equals(candidate.log.stream().filter(s -> s.startsWith("REBUILT ")).toList()))
+            throw new AssertionError("Different movement workloads");
+        for (int i=0;i<14;i++) {
+            Path frame=control.game.resolve("shot"+i+".rgba");
+            if (Files.size(frame)!=1920L*1080*4) throw new AssertionError("Wrong size "+frame);
+            equal(frame,candidate.game.resolve("shot"+i+".rgba"));
+        }
+        long original=0, optimized=0;
+        for (int i=0;i<8;i++) {
+            boolean a=order.charAt(i)=='a';
+            Trial trial=a ? control : candidate;
+            trial.require("WARMED slot="+(i-8)+" ", "count=720");
+            String prefix="MEASURED slot="+i+" count=720 ";
+            trial.require(prefix, "p99MS=");
+            long duration=trial.value(prefix, "wall");
+            if (duration<=0) throw new AssertionError("Invalid movement time");
+            if (a) original+=duration;
+            else optimized+=duration;
+        }
+        System.out.println("Matched 14 frames and eight rebuild counts per arm. FPS "
+                +(2880e9/original)+" vs "+(2880e9/optimized));
+        if (optimized>=original) throw new AssertionError("No moving frame gain");
+    }
+
     public static void main(String[] args) throws IOException {
+        if (args.length>0 && args[0].equals("--travel")) {
+            if (args.length!=6)
+                throw new IllegalArgumentException("--travel jar control1 candidate1 control2 candidate2");
+            Path jar=Path.of(args[1]);
+            Trial first=Trial.read(Path.of(args[2]),"1920x1080");
+            Trial second=Trial.read(Path.of(args[4]),"1920x1080");
+            travel(jar,first,Trial.read(Path.of(args[3]),"1920x1080"),"abbabaab");
+            travel(jar,second,Trial.read(Path.of(args[5]),"1920x1080"),"baababba");
+            equal(first.game.resolve("mods/lazuria-loader-b1.7.3-client-0.1.0.jar"),
+                    second.game.resolve("mods/lazuria-loader-b1.7.3-client-0.1.0.jar"));
+            for (int i=0; i<14; i++)
+                equal(first.game.resolve("shot"+i+".rgba"),second.game.resolve("shot"+i+".rgba"));
+            System.out.println("Opposite orders matched with stable controls");
+            return;
+        }
         if (args.length!=2 && args.length!=3)
             throw new IllegalArgumentException("Frames.java boron.jar candidate [pack-control]");
-        Trial candidate = Trial.read(Path.of(args[1]));
+        Trial candidate = Trial.read(Path.of(args[1]),"960x540");
         equal(Path.of(args[0]),candidate.game.resolve("mods/boron.jar"));
         for (String target : List.of("SECTION", "GROUP", "STREAM", "WORLD"))
             candidate.require("BORON_RENDER " + target + " ", "");
         if (args.length==2) stock(candidate);
-        else pack(Trial.read(Path.of(args[2])),candidate);
+        else pack(Trial.read(Path.of(args[2]),"960x540"),candidate);
     }
 }

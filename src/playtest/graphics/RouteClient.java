@@ -1,13 +1,18 @@
 import java.awt.*;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.*;
 import net.minecraft.client.*;
+import net.minecraft.entity.mob.animal.AnimalEntity;
 import net.minecraft.client.render.world.*;
 import org.lwjgl.opengl.*;
 import static org.lwjgl.opengl.GL11.*;
 
 public final class RouteClient extends Minecraft {
-    private static final int W=960,H=540;
+    private static final boolean TRAVEL=Boolean.getBoolean("scene.travel");
+    private static final int W=TRAVEL?1920:960,H=TRAVEL?1080:540;
     private static final boolean PACK=Boolean.getBoolean("scene.pack");
     private RouteClient(Canvas canvas) { super(null,canvas,null,W,H,false); session=new Session("RenderTrial","-"); }
     public void handleCrash(net.minecraft.util.crash.CrashReport failed) {
@@ -31,7 +36,7 @@ public final class RouteClient extends Minecraft {
             Thread game = new Thread(c, "Minecraft main thread");
             game.start();
             game.join();
-        } catch(Throwable t){t.printStackTrace(); System.exit(2);}
+        } catch(Throwable t){t.printStackTrace(); Runtime.getRuntime().halt(2);}
     }
     @Override public void run(){try{start();}catch(Throwable t){t.printStackTrace();Runtime.getRuntime().halt(3);}}
     private void start() throws Exception {
@@ -81,6 +86,7 @@ public final class RouteClient extends Minecraft {
             if (++builds>10000) throw new IllegalStateException("build did not settle");
         }
         System.out.println("BUILT "+builds);
+        if (TRAVEL) { travel(); return; }
         if (!PACK) {
             compareTerrain();
             return;
@@ -127,6 +133,106 @@ public final class RouteClient extends Minecraft {
         System.out.flush();
         Runtime.getRuntime().halt(0);
     }
+    // Two independent disposable clients take turns. Neither runs the world
+    // simulation during the timed camera path. Drain outstanding rebuilds after it.
+    private void travel() throws Exception {
+        // Saved animals pick different headings even in loader-only controls.
+        // Initial compilation loads more chunks. Prepare the fixture after it.
+        for (Object e : world.entities.toArray()) {
+            if (e instanceof AnimalEntity) world.removeEntity((AnimalEntity)e);
+        }
+        world.tickEntities();
+        player.setPositionAndAngles(.5,91,.5,0,20);
+        player.lastX=player.prevX=player.x;
+        player.lastY=player.prevY=player.y;
+        player.lastZ=player.prevZ=player.z;
+        player.lastYaw=player.yaw=0;
+        player.lastPitch=player.pitch=20;
+        for (Object e : world.entities) if (e instanceof AnimalEntity)
+            throw new AssertionError("Uncontrolled animal in travel fixture");
+        System.out.println("TRAVEL_FIXTURE animals=0");
+        Path sync=Paths.get(System.getProperty("scene.sync")).toRealPath();
+        String order=System.getProperty("scene.order");
+        String arm=System.getProperty("scene.arm");
+        if (!("abbabaab".equals(order) || "baababba".equals(order))
+                || !("a".equals(arm) || "b".equals(arm)) || PACK)
+            throw new IllegalArgumentException("Invalid motion trial");
+        for (int i=0; i<580; i++) gameRenderer.render(.5f);
+        glFinish();
+        capture();
+        for (int i=1; i<=4; i++) {
+            player.lastYaw=player.yaw=90*i;
+            for (int j=0; j<35; j++) gameRenderer.render(.5f);
+            capture();
+        }
+        Files.createFile(sync.resolve(arm));
+        long start=System.nanoTime();
+        // Prime the moving workload in both JVMs before timing the same order.
+        String schedule=order+order;
+        for (int slot=0; slot<schedule.length(); slot++) {
+            if (schedule.charAt(slot)!=arm.charAt(0)) continue;
+            while (!Files.exists(sync.resolve("a")) || !Files.exists(sync.resolve("b"))
+                    || (slot>0 && !Files.exists(sync.resolve("done"+(slot-1))))) {
+                if (System.nanoTime()-start>450_000_000_000L)
+                    throw new IllegalStateException("Missing motion partner");
+                Thread.sleep(25);
+            }
+            for (int i=0; i<128; i++) {
+                gameRenderer.render(.5f);
+                glFinish();
+            }
+            trip(slot-order.length(), slot<2);
+            Files.createFile(sync.resolve("done"+slot));
+        }
+        if ("b".equals(arm)) {
+            System.out.println("STATS "+Class.forName("dev.boron.Renderer").getMethod("stats").invoke(null));
+        }
+        worldRenderer.reload();
+        System.out.println("TRAVEL "+arm+" "+order+" complete");
+        System.out.flush();
+        Runtime.getRuntime().halt(0);
+    }
+
+    private void trip(int slot, boolean sample) throws Exception {
+        int before=RenderChunk.updateCounter;
+        long[] ns=new long[720];
+        long start=System.nanoTime(), last=start;
+        for (int i=0; i<ns.length; i++) {
+            double z=.5+24*(1-Math.cos(2*Math.PI*(i+1)/ns.length));
+            player.setPositionAndAngles(.5,91,z,0,20);
+            player.lastX=player.prevX=player.x;
+            player.lastY=player.prevY=player.y;
+            player.lastZ=player.prevZ=player.z;
+            player.lastYaw=player.yaw=0;
+            player.lastPitch=player.pitch=20;
+            gameRenderer.render(.5f);
+            glFinish();
+            // Sample the first trip in each JVM during rebuilds, outside measured slots.
+            if (sample && (i+1)%120==0 && i+1<ns.length) capture();
+            long now=System.nanoTime();
+            ns[i]=now-last;
+            last=now;
+        }
+        if (glGetError()!=0) throw new IllegalStateException("OpenGL during trip");
+        int rebuilt=RenderChunk.updateCounter-before;
+        int pending=0;
+        while (!worldRenderer.compileChunks(player,false)) {
+            if (++pending>10000) throw new IllegalStateException("Trip did not settle");
+        }
+        System.out.println("REBUILT "+rebuilt+" settled="+(RenderChunk.updateCounter-before)+" pending="+pending);
+        for (int i=0; i<32; i++) gameRenderer.render(.5f);
+        if (slot<0) {
+            System.out.println("WARMED slot="+slot+" count="+ns.length);
+            return;
+        }
+        capture();
+        Arrays.sort(ns);
+        System.out.println("MEASURED slot="+slot+" count="+ns.length+" wall="+(last-start)
+                +" fps="+(1e9*ns.length/(last-start))+" medianMS="+ns[(ns.length-1)/2]/1e6
+                +" p99MS="+ns[(int)Math.ceil(.99*ns.length)-1]/1e6);
+        System.out.flush();
+    }
+
     // Switch only submission in a paused private world. World and renderer callbacks
     // remain attached. Controls must agree on either side of a candidate frame.
     private void compareTerrain() throws Exception {
