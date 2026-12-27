@@ -32,7 +32,7 @@ case ${1:-build} in
   test|playtest|check)
     sdk=${WORLDLINE_SDK:-$HOME/.local/share/worldline/v1}
     if [[ $1 != playtest ]]; then
-      compile -d "$work/tests" -cp "$work/boron.jar" src/test/java/dev/boron/*.java
+      compile -d "$work/tests" -cp "$work/boron.jar:$deps/*" src/test/java/dev/boron/*.java
       java -cp "$work/tests:$work/boron.jar" dev.boron.IndexTest
     fi
     if [[ $1 != test ]]; then
@@ -47,8 +47,16 @@ case ${1:-build} in
     sdk=${WORLDLINE_SDK:-$HOME/.local/share/worldline/v1}
     mode=$1
     if [[ $mode == bench ]]; then mode=lab; fi
-    if [[ $2 == visibility ]]; then
+    if [[ $2 == terrain && $mode != chamber ]]; then
+      echo 'Use chamber terrain for face checks. Meshing time requires the graphical client.' >&2
+      exit 2
+    fi
+    if [[ $2 == visibility || $2 == terrain ]]; then
       export WL_REFERENCE_JAR=${WL_REFERENCE_JAR:-$HOME/.local/share/worldline/independent-3/inputs/artifacts/minecraft-b1.7.3-client.jar}
+    fi
+    if [[ $2 == terrain ]]; then
+      compile -d "$work/tests" -cp "$work/boron.jar:$deps/*" src/test/java/dev/boron/MeshPatchTest.java
+      java -cp "$work/tests:$work/boron.jar:$deps/*" dev.boron.MeshPatchTest "$WL_REFERENCE_JAR"
     fi
     "$sdk/experiment.sh" "$work/boron.jar" src/playtest/lab "$mode" "$2" "${3:-173}" ;;
   mango)
@@ -61,6 +69,7 @@ case ${1:-build} in
     WL_MOD=$work/boron.jar WL_MOD_WITNESS='BORON_READY client' \
       "$root/wl" routes mango --live --out "$report/candidate" >"$report/candidate.json"
     for arm in solo1 solo2 host1 host2; do
+      if grep -q "^BORON_TERRAIN " "$report/candidate/$arm.log"; then echo "Pack renderer changed" >&2; exit 1; fi
       cmp <(grep '^ROUTE row ' "$report/control/$arm.obs" | cut -d' ' -f1-9) \
           <(grep '^ROUTE row ' "$report/candidate/$arm.obs" | cut -d' ' -f1-9)
     done

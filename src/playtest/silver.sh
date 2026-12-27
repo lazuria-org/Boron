@@ -77,6 +77,7 @@ trial() (
   if [[ $label == b* ]]; then
     grep -Fxq 'BORON_READY client' "$log"
     if grep -q '^BORON_CHUNKS ' "$log"; then echo 'Foreign provider changed' >&2; exit 1; fi
+    if grep -q "^BORON_TERRAIN " "$log"; then echo "Pack renderer changed" >&2; exit 1; fi
   else
     if grep -q '^BORON_' "$log"; then exit 2; fi
   fi

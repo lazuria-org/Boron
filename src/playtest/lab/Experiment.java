@@ -133,6 +133,10 @@ public final class Experiment {
     }
 
     public static void main(String[] args) throws Throwable {
+        if ("terrain".equals(args[2]) && "chamber".equals(args[0])) {
+            TerrainOracle.run(Long.parseLong(args[1]));
+            return;
+        }
         boolean boxes = args[2].equals("visibility");
         if (!boxes && !args[2].equals("chunks") && !args[2].equals("linear")) throw new IllegalArgumentException(args[2]);
         Experiment run = new Experiment(Long.parseLong(args[1]), boxes);
