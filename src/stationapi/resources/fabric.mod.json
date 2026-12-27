@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "boron",
+  "version": "0.1.0",
+  "name": "Boron for StationAPI",
+  "description": "Beta 1.7.3 region, chunk cache and visibility optimizations on Babric.",
+  "environment": "*",
+  "depends": {
+    "fabricloader": ">=0.16.9",
+    "java": ">=17",
+    "minecraft": "1.0.0-beta.7.3",
+    "stationapi": "2.0.0-alpha.6.5"
+  },
+  "breaks": {
+    "lazuria-loader": "*"
+  },
+  "mixins": [
+    "boron.mixins.json"
+  ]
+}

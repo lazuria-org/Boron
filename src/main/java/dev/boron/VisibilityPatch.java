@@ -2,12 +2,11 @@ package dev.boron;
 
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import lazuria.api.ClassTransform;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
 
 /** Apply only to the measured pure helper. Keep a foreign renderer intact. */
-final class VisibilityPatch implements ClassTransform, Opcodes {
+final class VisibilityPatch implements Opcodes {
     private static final String BOX = "(DDDDDD)Z";
     private static final String SHAPE = "24f4bb377621a81f4f020d42e370b2267d87e7df0d14daf41e40a11464c69c46";
 

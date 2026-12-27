@@ -4,31 +4,17 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.List;
-import lazuria.api.Archive;
-import lazuria.api.ClassTransform;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
 
 /** Bind our surface test to the single block lookup in a reviewed stock section builder. */
-final class MeshPatch implements ClassTransform, Opcodes {
+final class MeshPatch implements Opcodes {
     private static final String INTERMEDIARY = "3e7522f83ac7704ef346955d6ba123ec1a03968a388c9bb080b10d714cbc9cfd";
     private static final String OFFICIAL = "600932d23514d714bd48b0eb8140a022672199874027fe16ce5e808140c5316c";
     private static final String HELPER = "boron$meshBlock";
 
-    static boolean stock(List<Archive> archives) {
-        if (archives.size() != 2) return false;
-        boolean loader = false, boron = false;
-        for (Archive file : archives) {
-            if (file.origin() != Archive.Origin.HOST) return false;
-            if (file.has("dev/boron/Boron.class")) boron = true;
-            else if (file.has("lazuria/api/Adapter.class")) loader = true;
-            else return false;
-        }
-        return loader && boron;
-    }
 
-    @Override public byte[] transform(String name, byte[] data) {
+    public byte[] transform(String name, byte[] data) {
         ClassReader reader = new ClassReader(data);
         if (!name.equals(reader.getClassName())) return null;
         ClassNode type = new ClassNode();

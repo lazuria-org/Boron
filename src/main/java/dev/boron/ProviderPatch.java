@@ -1,11 +1,10 @@
 package dev.boron;
 
-import lazuria.api.ClassTransform;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
 
 /** Only specialize a private Map initialized by a plain no-arg HashMap constructor. */
-final class ProviderPatch implements ClassTransform, Opcodes {
+final class ProviderPatch implements Opcodes {
     private static final String INDEX = "dev/boron/ChunkIndex";
 
     public byte[] transform(String name, byte[] bytes) {

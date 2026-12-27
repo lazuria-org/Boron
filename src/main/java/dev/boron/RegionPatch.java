@@ -1,11 +1,10 @@
 package dev.boron;
 
-import lazuria.api.ClassTransform;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
 
 /** Only the nested DataOutputStream / deflater / region sink construction is eligible. */
-final class RegionPatch implements ClassTransform, Opcodes {
+final class RegionPatch implements Opcodes {
     private static final String ZLIB = "java/util/zip/DeflaterOutputStream";
     private static final String DATA = "java/io/DataOutputStream";
     private static final String STREAM = "dev/boron/SectorStream";
@@ -24,7 +23,7 @@ final class RegionPatch implements ClassTransform, Opcodes {
         return owner.equals(call.owner) && call.name.equals("<init>") && desc.equals(call.desc);
     }
 
-    @Override public byte[] transform(String name,byte[] bytes) {
+    public byte[] transform(String name,byte[] bytes) {
         ClassNode node=new ClassNode();
         new ClassReader(bytes).accept(node,0);
         if (!name.equals(node.name) || sink==null || sink.isEmpty()) return null;

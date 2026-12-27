@@ -1,11 +1,10 @@
 package dev.boron;
 
-import lazuria.api.ClassTransform;
 import org.objectweb.asm.*;
 import org.objectweb.asm.tree.*;
 
 /** Bind to display-list and vertex-stream boundaries, leaving all game and mod callbacks in place. */
-final class RenderPatch implements ClassTransform, Opcodes {
+final class RenderPatch implements Opcodes {
     enum Target {
         SECTION("dk","68333747"), STREAM("nw","96603444"),
         GROUP("tg","15682602"), WORLD("n","24384787");
@@ -16,9 +15,10 @@ final class RenderPatch implements ClassTransform, Opcodes {
         }
     }
 
-    // Only these two additional section builders have passed the mixed-block fixture.
+    // Pin each foreign section builder to its reviewed body.
     private static final String MANGO = "4e910a58bf35dc5be55e52af8beb4a5649a104dc67ae0628723a37cc8b7096c1";
     private static final String SILVER = "4fd0925bc35a855229c6ca62b882715afdee76cab7d217b804c5f34ba4fd9fca";
+    private static final String FORGE_106 = "9895cf775b8ac16fbf20ed9647586b9766a84d8efd404668177e102b89ca9f46";
     private static final String RENDERER="dev/boron/Renderer";
     private static final String GL="org/lwjgl/opengl/GL11";
     private static final String OBSERVE="boron$observe";
@@ -30,7 +30,7 @@ final class RenderPatch implements ClassTransform, Opcodes {
         this.stock=stock;
     }
 
-    @Override public byte[] transform(String name,byte[] data) {
+    public byte[] transform(String name,byte[] data) {
         boolean named=name.equals(target.intermediary);
         if (!named && !name.equals(target.official)) return null;
         byte[] terrain=null;
@@ -110,7 +110,7 @@ final class RenderPatch implements ClassTransform, Opcodes {
         if (build==null || reset==null || delete==null) return false;
         if (!skip) {
             String body = MeshPatch.shape(build);
-            if (!MANGO.equals(body) && !SILVER.equals(body)) return false;
+            if (!MANGO.equals(body) && !SILVER.equals(body) && (n || !FORGE_106.equals(body))) return false;
         }
         MethodNode sample=build;
         if (skip) for (MethodNode m : c.methods) if (m.name.equals("boron$meshBlock")) sample=m;

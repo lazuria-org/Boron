@@ -1,10 +1,23 @@
 package dev.boron;
 
 import java.util.Collections;
+import java.util.List;
 import lazuria.api.*;
 
 /** Lazuria discovers this adapter on both sides before defining game classes. */
 public final class Boron implements Adapter {
+    static boolean stock(List<Archive> archives) {
+        if (archives.size() != 2) return false;
+        boolean loader = false, boron = false;
+        for (Archive file : archives) {
+            if (file.origin() != Archive.Origin.HOST) return false;
+            if (file.has("dev/boron/Boron.class")) boron = true;
+            else if (file.has("lazuria/api/Adapter.class")) loader = true;
+            else return false;
+        }
+        return loader && boron;
+    }
+
     public String id() { return "boron"; }
     public int priority() { return 650; }
     public Claim classify(Archive archive, Environment env) { return Claim.none(); }
@@ -17,19 +30,19 @@ public final class Boron implements Adapter {
             return;
         }
         String ns = client ? "clientOfficial" : "serverOfficial";
-        install(context, ns, client ? "ok" : "he", "provider", new ProviderPatch());
+        install(context, ns, client ? "ok" : "he", "provider", new ProviderPatch()::transform);
         install(context, ns, client ? "qj" : "jx", "region",
-            new RegionPatch(context.mappings().mapClass(ns, client ? "hz" : "fh")));
+            new RegionPatch(context.mappings().mapClass(ns, client ? "hz" : "fh"))::transform);
         if (client) {
-            install(context, ns, "dr", "visibility", new VisibilityPatch());
-            boolean stock = MeshPatch.stock(context.archives());
+            install(context, ns, "dr", "visibility", new VisibilityPatch()::transform);
+            boolean stock = stock(context.archives());
             if (java.awt.GraphicsEnvironment.isHeadless() || "dedicated".equals(System.getProperty("lazuria.host.mode"))) {
-                if (stock) install(context, ns, "dk", "terrain", new MeshPatch());
+                if (stock) install(context, ns, "dk", "terrain", new MeshPatch()::transform);
             } else {
                 for (RenderPatch.Target t : RenderPatch.Target.values())
-                    install(context, ns, t.official, "render-" + t.official, new RenderPatch(t,stock));
+                    install(context, ns, t.official, "render-" + t.official, new RenderPatch(t,stock)::transform);
             }
-        } else install(context, ns, "jb", "secondary", new ProviderPatch());
+        } else install(context, ns, "jb", "secondary", new ProviderPatch()::transform);
         System.out.println("BORON_READY " + (client ? "client" : "server"));
     }
 

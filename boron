@@ -23,7 +23,7 @@ if [[ ${1:-} == setup ]]; then
   src=$(realpath "${2:?built LazuriaLoader tree}")
   files=("$src"/target/loader/dist/lazuria-loader-b1.7.3-{client,server}-0.1.0.jar
          "$src"/local/loader-deps/lwjgl-2.9.3.jar
-         "$src"/local/loader-deps/asm{,-tree}-9.10.1.jar "$src/src/playtest/resources/original/hazards.tsv")
+         "$src"/local/loader-deps/asm{,-tree,-commons}-9.10.1.jar "$src/local/loader-deps/sponge-mixin-0.17.3+mixin.0.8.7.jar" "$src/src/playtest/resources/original/hazards.tsv")
   for file in "${files[@]}"; do test -s "$file" || { echo "Missing $file" >&2; exit 2; }; done
   mkdir -p "$(dirname "$deps")"
   mkdir -- "$deps"
@@ -43,13 +43,16 @@ work=$(mktemp -d /dev/shm/boron.XXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 mkdir -p build "$work/classes"
 compile() { javac -proc:none --release 8 -Xlint:all,-options -Werror -encoding UTF-8 "$@"; }
-find src/main/java -name '*.java' | LC_ALL=C sort >"$work/sources"
+find src/main/java src/lazuria/java -name '*.java' | LC_ALL=C sort >"$work/sources"
 compile -d "$work/classes" -cp "$lwjgl:$deps/*" @"$work/sources"
-cp -R src/main/resources/. "$work/classes/"
+cp -R src/lazuria/resources/. "$work/classes/"
 jar --create --date=2020-01-01T00:00:00Z --file "$work/boron.jar" -C "$work/classes" .
 install -m644 "$work/boron.jar" "build/.boron-$$.jar"
 mv -f -- "build/.boron-$$.jar" build/boron.jar
 case ${1:-build} in
+  dist|verify-dist)
+    bash src/tools/dist.sh "$work" "$deps"
+    if [[ $1 == verify-dist ]]; then bash src/playtest/platforms/verify.sh "$work"; fi ;;
   build) echo build/boron.jar ;;
   test|playtest|check)
     sdk=${WORLDLINE_SDK:-$HOME/.local/share/worldline/v1}

@@ -32,12 +32,12 @@ public final class MeshPatchTest {
         Archive loader = archive(Archive.Origin.HOST, "lazuria/api/Adapter.class");
         Archive boron = archive(Archive.Origin.HOST, "dev/boron/Boron.class");
         Archive unknown = archive(Archive.Origin.HOST, "other/Mod.class");
-        require(MeshPatch.stock(Arrays.asList(loader, boron)), "stock installation rejected");
-        require(MeshPatch.stock(Arrays.asList(boron, loader)), "order changed eligibility");
-        require(!MeshPatch.stock(Collections.singletonList(boron)), "missing loader accepted");
-        require(!MeshPatch.stock(Arrays.asList(boron, unknown)), "unknown host accepted");
-        require(!MeshPatch.stock(Arrays.asList(loader, boron, unknown)), "third mod accepted");
-        require(!MeshPatch.stock(Arrays.asList(loader, archive(Archive.Origin.JARMODS,
+        require(Boron.stock(Arrays.asList(loader, boron)), "stock installation rejected");
+        require(Boron.stock(Arrays.asList(boron, loader)), "order changed eligibility");
+        require(!Boron.stock(Collections.singletonList(boron)), "missing loader accepted");
+        require(!Boron.stock(Arrays.asList(boron, unknown)), "unknown host accepted");
+        require(!Boron.stock(Arrays.asList(loader, boron, unknown)), "third mod accepted");
+        require(!Boron.stock(Arrays.asList(loader, archive(Archive.Origin.JARMODS,
                 "dev/boron/Boron.class"))), "jar mod accepted");
 
         try (JarFile jar = new JarFile(args[0]);
