@@ -147,10 +147,9 @@ final class Frames {
                 candidate.game.resolve("mods/lazuria-loader-b1.7.3-client-0.1.0.jar"));
     }
 
-    private static void pack(Trial control, Trial candidate) throws IOException {
+    private static void blockSequence(Trial control, Trial candidate) throws IOException {
         paired(control,candidate);
         for (Trial t : List.of(control,candidate)) {
-            t.require("BUILDER net.mine_diver.infsprites.proxy.WorldRendererProxy", "count=");
             t.require("MODBLOCK 118 ", "ic2.BlockMachine");
             t.require("FIXTURE step=1 ", "block=118");
             if (t.log.contains("FIXTURE step=2 block=145"))
@@ -167,13 +166,43 @@ final class Frames {
                     throw new AssertionError("Missing visual change between states " + i + " and " + j);
             }
         }
+        for (int i=0; i<7; i++) equal(control.frame("image",i),candidate.frame("image",i));
+    }
+
+    // A compatibility check only. A missing section hook still fails the accelerated pack test.
+    private static void station(Trial control, Trial candidate) throws IOException {
+        blockSequence(control,candidate);
+        String mappings = "intermediary-upstream-b1.7.3-v2.jar";
+        equal(control.game.resolve(mappings),candidate.game.resolve(mappings));
+        for (Trial t : List.of(control,candidate)) {
+            t.require("ModLoader Beta 1.7.3 ", "Initializing");
+            t.require("MinecraftForge V1.0.6 ", "Initialized");
+            t.require("[lazuria-loader] stationapi-bridge: ", "StationAPI-2.0.0-alpha.6.5.jar bridged");
+            t.require("", "Station|API - Total conversion count is 784");
+            t.require("BUILDER net.minecraft.unmapped.C_68333747 ", "count=");
+            t.require("FIXTURE step=2 ", "block=145");
+        }
+        candidate.require("BORON_READY ", "client");
+        candidate.require("BORON_REGION ", "net/minecraft/unmapped/C_89060550");
+        candidate.require("BORON_VISIBILITY ", "net/minecraft/unmapped/C_26019040");
+        candidate.require("BORON_FIXTURE ", "inactive");
+        if (candidate.log.stream().anyMatch(s -> s.startsWith("BORON_RENDER SECTION ") ||
+                s.startsWith("BORON_TERRAIN ") || (s.startsWith("BORON_FIXTURE ") &&
+                !s.equals("BORON_FIXTURE inactive"))))
+            throw new AssertionError("Expected the pack to own terrain rendering");
+        System.out.println("StationAPI, ModLoader and Forge matched in 7 images with Boron terrain inactive");
+    }
+
+    private static void pack(Trial control, Trial candidate) throws IOException {
+        blockSequence(control,candidate);
+        for (Trial t : List.of(control,candidate))
+            t.require("BUILDER net.mine_diver.infsprites.proxy.WorldRendererProxy", "count=");
         if (candidate.log.stream().noneMatch(s -> s.matches("BORON_FIXTURE .*pending=0 .*custom=3 "
                 + "uploaded=[1-9]\\d* .*pages=0 live=0 .*drawn=[1-9]\\d* .*original=[1-9]\\d* .*")))
             throw new AssertionError("No mixed draw and release witness");
         if (candidate.log.stream().filter(s -> s.startsWith("BORON_FIXTURE submitted="))
                 .anyMatch(s -> !s.contains(" multi=0 batched=0 ")))
             throw new AssertionError("Stock shader active in pack");
-        for (int i=0; i<7; i++) equal(control.frame("image",i),candidate.frame("image",i));
         System.out.println("5 mixed-section states and 2 game frames matched");
     }
 
@@ -307,6 +336,12 @@ final class Frames {
     }
 
     public static void main(String[] args) throws IOException {
+        if (args.length==4 && args[0].equals("--station")) {
+            Trial candidate=Trial.read(Path.of(args[2]),"960x540");
+            equal(Path.of(args[1]),candidate.game.resolve("mods/boron.jar"));
+            station(Trial.read(Path.of(args[3]),"960x540"),candidate);
+            return;
+        }
         if (args.length==4 && args[0].equals("--field")) {
             Trial a=Trial.open(Path.of(args[2]),"960x540"), b=Trial.open(Path.of(args[3]),"960x540");
             paired(a,b);
