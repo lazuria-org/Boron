@@ -5,6 +5,9 @@ library, game code or asset from these projects ships in Boron. The loader
 supplies its SPI and ASM. The unit of acceptance is a behavior-preserving change
 on an observed path, measured including its overhead.
 
+The [stall investigation](stalls.md) separates first visits to terrain
+from recurring saves using delayed movement and stationary controls.
+
 ## Adopted in this workspace
 
 | Reference | Idea and boundary | Check |
