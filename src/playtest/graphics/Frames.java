@@ -388,18 +388,85 @@ final class Frames {
                 +100.0*(optimized-original)/original+"%");
     }
 
+    private static void standalone(Path jar,Trial a,Trial b,boolean station,boolean frozen) throws IOException {
+        Path install=station ? Path.of("mods/boron-stationapi.jar") : Path.of("agent/boron-classic.jar");
+        equal(jar,b.game.resolve(install));
+        var inputs=new java.util.ArrayList<>(archives(b.game));
+        if (!inputs.remove(install) || !inputs.equals(archives(a.game)))
+            throw new AssertionError("Different mods in control and candidate");
+        for (Path input : inputs) equal(a.game.resolve(input),b.game.resolve(input));
+        if (a.log.stream().anyMatch(s -> s.startsWith("BORON_") && !s.startsWith("BORON_TEST_")))
+            throw new AssertionError("Boron active in control");
+        b.require("BORON_READY ",station ? "stationapi" : "classic client modded");
+        b.require("BORON_REGION ",station ? "net/minecraft/class_353" : "qj");
+        b.require("BORON_VISIBILITY ",station ? "net/minecraft/class_84" : "dr");
+        if (station) {
+            b.require("BORON_CHUNKS net/minecraft/class_326 ","reads=3");
+            if (b.log.stream().anyMatch(s -> s.startsWith("BORON_RENDER ")))
+                throw new AssertionError("Unexpected renderer replacement");
+        } else {
+            for (Trial t : List.of(a,b)) {
+                t.require("CLASSIC_FORGE_OK ","1.0.6");
+                t.require("Mod Loaded: ","mod_BoronProbe");
+            }
+            for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
+                b.require("BORON_RENDER "+target+" ","");
+            if (b.value("BORON_FIXTURE ","drawn")<=0 || b.value("BORON_FIXTURE ","pending")!=0 ||
+                    b.value("BORON_FIXTURE ","faces")!=0) throw new AssertionError("Unexpected Forge mesh path");
+        }
+        for (Trial t : List.of(a,b)) {
+            var cells=t.log.stream().filter(s -> s.startsWith("BORON_TEST_CELL ")).toList();
+            if (!cells.equals(List.of("BORON_TEST_CELL 0 0","BORON_TEST_CELL 89 15","BORON_TEST_CELL 0 0")))
+                throw new AssertionError("Unexpected block or light");
+            if (!t.log.contains("BORON_TEST_COMPLETE "+(frozen ? 2 : 4))) throw new AssertionError("Wrong tick");
+            if (Files.mismatch(t.frame("shot",0),t.frame("shot",1))<0)
+                throw new AssertionError("No visible transition");
+        }
+        for (int i=0;i<3;i++) equal(a.frame("shot",i),b.frame("shot",i));
+        System.out.println("Three standalone images and light transitions matched");
+        if (frozen) convertedRegions(a,b);
+    }
+
+    private static void classic(Path jar,Trial t) throws IOException {
+        equal(jar,t.game.resolve("agent/boron-classic.jar"));
+        t.require("BORON_READY ","classic client stock");
+        t.require("BORON_TERRAIN ","dk");
+        t.require("BORON_REGION ","qj");
+        t.require("BORON_CHUNKS ok ","reads=3");
+        t.require("BORON_VISIBILITY ","dr");
+        for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
+            t.require("BORON_RENDER "+target+" ", "");
+    }
+
     public static void main(String[] args) throws IOException {
+        if (args.length==4 && args[0].matches("--(babric|forge)(-frozen)?")) {
+            standalone(Path.of(args[1]),Trial.open(Path.of(args[2]),"960x540"),
+                    Trial.open(Path.of(args[3]),"960x540"),args[0].startsWith("--babric"),args[0].endsWith("-frozen"));
+            return;
+        }
+        if (args.length==3 && args[0].equals("--classic")) {
+            Trial t=Trial.read(Path.of(args[2]),"960x540");
+            classic(Path.of(args[1]),t);
+            stock(t);
+            return;
+        }
         if (args.length==4 && args[0].equals("--station")) {
             Trial candidate=Trial.read(Path.of(args[2]),"960x540");
             equal(Path.of(args[1]),candidate.game.resolve("mods/boron.jar"));
             station(Trial.read(Path.of(args[3]),"960x540"),candidate);
             return;
         }
-        if (args.length==4 && args[0].equals("--field")) {
+        if (args.length==4 && (args[0].equals("--field") || args[0].equals("--classic-field"))) {
             Trial a=Trial.open(Path.of(args[2]),"960x540"), b=Trial.open(Path.of(args[3]),"960x540");
-            paired(a,b);
+            if (args[0].equals("--classic-field")) {
+                if (!archives(a.game).isEmpty() || a.log.stream().anyMatch(s -> s.startsWith("BORON_")))
+                    throw new AssertionError("Unexpected control mod");
+                classic(Path.of(args[1]),b);
+            } else {
+                paired(a,b);
+                equal(Path.of(args[1]),b.game.resolve("mods/boron.jar"));
+            }
             streams(b);
-            equal(Path.of(args[1]),b.game.resolve("mods/boron.jar"));
             for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
                 b.require("BORON_RENDER "+target+" ", "");
             for (Trial t : List.of(a,b)) {

@@ -77,8 +77,13 @@ public final class RouteClient extends Minecraft {
         player.setPositionAndAngles(0.5,91,0.5,0,20);
         world.setAllowedMobSpawns(false,false);
         world.random.setSeed(777777L);
-        world.randomTickLCG=173;
-        for(int t=0;t<2;t++){
+        if (net.minecraft.world.World.class.getName().equals("net.minecraft.class_18")) {
+            java.lang.reflect.Field random=net.minecraft.world.World.class.getDeclaredField("field_203");
+            random.setAccessible(true);
+            random.setInt(world,173);
+        } else world.randomTickLCG=173;
+        int warmup=Boolean.getBoolean("scene.frozen") ? 0 : 2;
+        for(int t=0;t<warmup;t++){
             player.setPositionAndAngles(0.5,91,0.5,0,20);
             openScreen(null);
             paused=false;
@@ -99,6 +104,30 @@ public final class RouteClient extends Minecraft {
             if (++builds>10000) throw new IllegalStateException("build did not settle");
         }
         System.out.println("BUILT "+builds);
+        if (Boolean.getBoolean("scene.standalone")) {
+            if (!Files.isRegularFile(Paths.get(".boron-disposable"))) throw new AssertionError("fixture");
+            int before=world.getBlock(0,89,5);
+            if (before!=0) throw new AssertionError("occupied cell");
+            for (int block:new int[]{0,89,0}) {
+                if (world.getBlock(0,89,5)!=block && !world.setBlock(0,89,5,block))
+                    throw new AssertionError("block change failed");
+                while(world.doLightUpdates()) { /* finish light updates */ }
+                for (int i=0; i<60; i++) drawFrame();
+                int drain=0;
+                while (!worldRenderer.compileChunks(player,false)) {
+                    if (++drain>10000) throw new AssertionError("terrain work pending");
+                }
+                glFinish();
+                if (world.getBlock(0,89,5)!=block) throw new AssertionError("wrong cell");
+                System.out.println("BORON_TEST_CELL "+block+" "+world.getLight(net.minecraft.world.LightType.BLOCK,0,89,5));
+                capture();
+            }
+            world.save(true,null);
+            report();
+            System.out.println("BORON_TEST_COMPLETE "+world.getTime());
+            System.out.flush();
+            Runtime.getRuntime().halt(0);
+        }
         if (Boolean.getBoolean("scene.field")) {
             new FieldLab(this).run();
             report();

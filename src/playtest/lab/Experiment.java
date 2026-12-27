@@ -134,7 +134,8 @@ public final class Experiment {
 
     public static void main(String[] args) throws Throwable {
         if ("terrain".equals(args[2]) && "chamber".equals(args[0])) {
-            TerrainOracle.run(Long.parseLong(args[1]));
+            // The StationAPI build only ships the two shared experiments.
+            Class.forName("TerrainOracle").getDeclaredMethod("run",long.class).invoke(null,Long.parseLong(args[1]));
             return;
         }
         boolean boxes = args[2].equals("visibility");
