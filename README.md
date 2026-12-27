@@ -15,10 +15,13 @@ or dependency on Aero. The game still owns the world and the block callbacks.
   can skip a known cube surrounded on all six sides by opaque neighbors.
   Only the builder's initial lookup changes. The original renderer still
   reads the full world for lighting and for every adjacent block.
-- The graphical client can compact stock triangles on workers and draw the
-  indexed result from shared GPU buffers. It conservatively culls sealed
-  sections and submits consecutive original lists together. A custom section
-  stays with its renderer. This requires a compatible OpenGL 3.2 context.
+- Up to four workers build a compact surface mesh and compute visibility
+  through each section. On the tested stock desktop path, Boron submits
+  terrain in ordered batches with a radial fog shader. The game still
+  produces its face stream and original display lists on the client thread.
+- The indexed path works on a compatible OpenGL 3.2 context. The compact
+  path has additional [driver requirements](docs/renderer.md). A renderer
+  supplied by another mod retains control of its custom sections.
 - Changes require the reviewed game version and matching runtime shapes.
   Other providers and renderers keep their own behavior. A pack can leave
   the terrain path inactive. Check the log before crediting Boron with a gain.
