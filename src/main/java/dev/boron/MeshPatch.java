@@ -106,7 +106,7 @@ final class MeshPatch implements ClassTransform, Opcodes {
         return null;
     }
 
-    private static String shape(MethodNode m) {
+    static String shape(MethodNode m) {
         ClassWriter w = new ClassWriter(0);
         w.visit(V1_6, ACC_PUBLIC, "Body", null, "java/lang/Object", null);
         m.accept(w);
