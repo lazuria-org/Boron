@@ -73,15 +73,22 @@ case ${1:-build} in
     mkdir "$report"
     echo "$report"
     unset WL_MOD WL_MOD_WITNESS
-    "$root/wl" routes mango --live --out "$report/control" >"$report/control.json"
-    WL_MOD=$work/boron.jar WL_MOD_WITNESS='BORON_READY client' \
-      "$root/wl" routes mango --live --out "$report/candidate" >"$report/candidate.json"
-    for arm in solo1 solo2 host1 host2; do
-      if grep -q "^BORON_TERRAIN " "$report/candidate/$arm.log"; then echo "Pack renderer changed" >&2; exit 1; fi
-      cmp <(grep '^ROUTE row ' "$report/control/$arm.obs" | cut -d' ' -f1-9) \
-          <(grep '^ROUTE row ' "$report/candidate/$arm.obs" | cut -d' ' -f1-9)
+    for arm in control candidate; do
+      if [[ $arm == candidate ]]; then
+        export WL_MOD=$work/boron.jar WL_MOD_WITNESS='BORON_READY client'
+      fi
+      status=0
+      "$root/wl" routes mango --live --out "$report/$arm" >"$report/$arm.json" || status=$?
+      if ((status)); then
+        # A completed but unstable arm still has diagnostic value. Preserve its verdict.
+        if [[ $status != 2 || ! -s $report/$arm/report.json ]] ||
+           ! grep -Eq '"verdict":[[:space:]]*"unresolved"' "$report/$arm/report.json"; then
+          exit "$status"
+        fi
+        echo "Worldline left the $arm arm unresolved" >&2
+      fi
     done
-    echo 'Mango transfers matched at 240 world ticks' | tee "$report/summary" ;;
+    bash src/playtest/mango.sh "$report" ;;
   silver)
     report=$PWD/build/silver-$(date -u +%Y%m%d-%H%M%S)-$$
     echo "$report"
