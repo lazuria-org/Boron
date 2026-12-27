@@ -1,5 +1,7 @@
 # Buried terrain on Beta 1.7.3
 
+Historical baseline. See [the current renderer](renderer.md) for the integrated client.
+
 Local client investigation, 2026-12-27. The rebuild and movement control is the
 [previous Boron](frame-and-tail.md) at 138cb64. Both arms run on the same
 loader within each experiment. The mod still uses the original renderer,

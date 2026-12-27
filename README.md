@@ -3,7 +3,7 @@
 Boron is a Java 8 optimization mod for the original Beta 1.7.3 client and
 dedicated server on LazuriaLoader. Put one copy of `build/boron.jar` in
 the installation's mods directory. It has no settings screen, native binary
-or dependency on Aero. The game still owns world state and rendering.
+or dependency on Aero. The game still owns the world and the block callbacks.
 
 - A provider's private HashMap stays authoritative. A bounded index caches
   non-null hits by integer key on the owning thread. A mutable view or an
@@ -15,11 +15,16 @@ or dependency on Aero. The game still owns world state and rendering.
   can skip a known cube surrounded on all six sides by opaque neighbors.
   Only the builder's initial lookup changes. The original renderer still
   reads the full world for lighting and for every adjacent block.
+- The graphical client can compact stock triangles on workers and draw the
+  indexed result from shared GPU buffers. It conservatively culls sealed
+  sections and submits consecutive original lists together. A custom section
+  stays with its renderer. This requires a compatible OpenGL 3.2 context.
 - Changes require the reviewed game version and matching runtime shapes.
   Other providers and renderers keep their own behavior. A pack can leave
-  all three paths inactive. Check the log before crediting Boron with a gain.
+  the terrain path inactive. Check the log before crediting Boron with a gain.
 
-See [terrain measurements and the separate GPU experiment](docs/terrain.md),
+See [the active terrain renderer and frame tests](docs/renderer.md),
+[the earlier terrain measurements](docs/terrain.md),
 [evidence and limits](docs/evidence.md) and
 [performance research](docs/research.md).
 
@@ -37,8 +42,10 @@ path to change the loader. No dependency is downloaded during a build.
 
 The private directory contains lazuria-loader-b1.7.3-client-0.1.0.jar,
 lazuria-loader-b1.7.3-server-0.1.0.jar, asm-9.10.1.jar,
-asm-tree-9.10.1.jar, hazards.tsv and SHA256SUMS. Only Boron's classes and
-metadata enter the product.
+asm-tree-9.10.1.jar, lwjgl-2.9.3.jar, hazards.tsv and SHA256SUMS.
+Older installations can set BORON_LWJGL to the loader's local copy of
+lwjgl-2.9.3.jar. The launcher verifies this compile-time dependency.
+Only Boron's classes and metadata enter the product.
 
 ## Verify
 
@@ -68,7 +75,7 @@ the mod by running the loader in both arms. The log line BORON_READY
 confirms registration. BORON_CHUNKS, BORON_VISIBILITY and BORON_TERRAIN
 identify applied transformations in the game log. The terrain Chamber
 also exercises the adapter offline. Only a graphical client can measure
-section rebuilds and completed frames.
+section rebuilds and completed frames. See the [graphical test protocol](docs/renderer.md#replay).
 
 ## Mod packs
 
@@ -85,6 +92,10 @@ Never check in pack contents or launch against a player's world.
 Both tests copy only fresh launch inputs to temporary directories. The
 Mango driver needs the named game and mappings produced by the loader build.
 It compares a control and a candidate with two solo and two hosted runs each.
+If Worldline completes an arm with an unresolved verdict, Boron still
+collects the other arm for diagnosis. A change in the first observed
+arrival tick also returns unresolved, even when delivery agrees at 240
+ticks. Inspect the per-arm .first and .delivery files alongside the logs.
 The Silver host checks the specific ModLoader provider, the loaded mod list
 and the list/save/stop lifecycle in ABBA order. These jobs use the loopback
 ports 28973 and 28974 and must run once per pack at a time.
