@@ -45,6 +45,17 @@ public final class RouteClient extends Minecraft {
         init();
         exercise();
     }
+    // The driver runs the game directly and bypasses Minecraft.run's frame boundary.
+    private static void beginFrame() {
+        net.minecraft.util.math.Box.resetPool();
+        net.minecraft.util.math.Vec3d.resetPool();
+    }
+
+    void drawFrame() {
+        beginFrame();
+        gameRenderer.render(.5f);
+    }
+
     private int ticks;
     @Override public void tick(){super.tick(); if(PACK && ++ticks==40)try{exercise();}catch(Throwable t){t.printStackTrace();Runtime.getRuntime().halt(4);}}
     private void exercise() throws Exception {
@@ -71,6 +82,7 @@ public final class RouteClient extends Minecraft {
             player.setPositionAndAngles(0.5,91,0.5,0,20);
             openScreen(null);
             paused=false;
+            beginFrame();
             tick();
         }
         player.setPositionAndAngles(0.5,91,0.5,0,20);
@@ -81,7 +93,7 @@ public final class RouteClient extends Minecraft {
         openScreen(null);
         paused=false;
         camera=player;
-        gameRenderer.render(0.5f);
+        drawFrame();
         int builds=0;
         while(!worldRenderer.compileChunks(player,false)){
             if (++builds>10000) throw new IllegalStateException("build did not settle");
@@ -112,7 +124,7 @@ public final class RouteClient extends Minecraft {
         int warm=Integer.getInteger("scene.warm",450);
         int count=Integer.getInteger("scene.count",1200);
         for(int i=0;i<warm;i++){
-            gameRenderer.render(0.5f);
+            drawFrame();
             if((i%100)==0)System.out.println("WARM "+i+" "+getRenderChunkDebugInfo());
         }
         glFinish();
@@ -123,7 +135,7 @@ public final class RouteClient extends Minecraft {
         long[] ns=new long[count];
         long now=System.nanoTime(),start=now;
         for(int i=0;i<count;i++){
-            gameRenderer.render(0.5f);
+            drawFrame();
             glFinish();
             long end=System.nanoTime();
             ns[i]=end-now;
@@ -165,12 +177,12 @@ public final class RouteClient extends Minecraft {
         if (!("abbabaab".equals(order) || "baababba".equals(order))
                 || !("a".equals(arm) || "b".equals(arm)) || PACK)
             throw new IllegalArgumentException("Invalid motion trial");
-        for (int i=0; i<580; i++) gameRenderer.render(.5f);
+        for (int i=0; i<580; i++) drawFrame();
         glFinish();
         capture();
         for (int i=1; i<=4; i++) {
             player.lastYaw=player.yaw=90*i;
-            for (int j=0; j<35; j++) gameRenderer.render(.5f);
+            for (int j=0; j<35; j++) drawFrame();
             capture();
         }
         Files.createFile(sync.resolve(arm));
@@ -186,7 +198,7 @@ public final class RouteClient extends Minecraft {
                 Thread.sleep(25);
             }
             for (int i=0; i<128; i++) {
-                gameRenderer.render(.5f);
+                drawFrame();
                 glFinish();
             }
             if (LIVE) activeTrip(slot);
@@ -207,9 +219,13 @@ public final class RouteClient extends Minecraft {
     private void activeTrip(int slot) throws Exception {
         int before=RenderChunk.updateCounter;
         long clock=world.getTime();
-        long[] ns=new long[360];
+        long[] ns=new long[360], simulation=new long[360], render=new long[360];
+        int[] work=new int[360];
+        int completed=before;
+        long uptime=java.lang.management.ManagementFactory.getRuntimeMXBean().getUptime();
         long start=System.nanoTime(), last=start;
         for (int i=0; i<ns.length; i++) {
+            beginFrame();
             double z=.5+40*(1-Math.cos(2*Math.PI*(i+1)/ns.length));
             player.setPositionAndAngles(.5,91,z,0,20);
             if (i%6==0) {
@@ -223,18 +239,30 @@ public final class RouteClient extends Minecraft {
             player.lastZ=player.prevZ=player.z;
             player.lastYaw=player.yaw=0;
             player.lastPitch=player.pitch=20;
+            long ready=System.nanoTime();
             gameRenderer.render(.5f);
+            long submitted=System.nanoTime();
             glFinish();
             long now=System.nanoTime();
+            simulation[i]=ready-last;
+            render[i]=submitted-ready;
+            work[i]=RenderChunk.updateCounter-completed;
+            completed=RenderChunk.updateCounter;
             ns[i]=now-last;
             last=now;
         }
         int moving=RenderChunk.updateCounter-before, iterations=0;
         while (!worldRenderer.compileChunks(player,false))
             if (++iterations>20000) throw new IllegalStateException("Active trip did not settle");
-        for(int i=0; i<32; i++) gameRenderer.render(.5f);
+        for(int i=0; i<32; i++) drawFrame();
         glFinish();
         long end=System.nanoTime();
+        // Emit only after measuring the drain. Each row describes one completed frame.
+        StringBuilder profile=new StringBuilder(24000);
+        for(int i=0;i<ns.length;i++) profile.append("FRAME ").append(slot).append(' ').append(i)
+            .append(' ').append(uptime).append(' ').append(simulation[i]).append(' ').append(render[i])
+            .append(' ').append(ns[i]-simulation[i]-render[i]).append(' ').append(work[i]).append('\n');
+        System.out.print(profile);
         if(world.getTime()-clock!=60 || glGetError()!=0)
             throw new IllegalStateException("Unstable tick clock "+(world.getTime()-clock));
         try {
@@ -257,7 +285,7 @@ public final class RouteClient extends Minecraft {
         try {
             for (int i=0;i<3;i++) {
                 if (field!=null) field.set(null,i==1 ? scene : null);
-                gameRenderer.render(.5f);
+                drawFrame();
                 glFinish();
                 capture();
             }
@@ -282,7 +310,7 @@ public final class RouteClient extends Minecraft {
             player.lastZ=player.prevZ=player.z;
             player.lastYaw=player.yaw=0;
             player.lastPitch=player.pitch=20;
-            gameRenderer.render(.5f);
+            drawFrame();
             glFinish();
             // Sample the first trip in each JVM during rebuilds, outside measured slots.
             if (sample && (i+1)%120==0 && i+1<ns.length) capture();
@@ -297,7 +325,7 @@ public final class RouteClient extends Minecraft {
             if (++pending>10000) throw new IllegalStateException("Trip did not settle");
         }
         System.out.println("REBUILT "+rebuilt+" settled="+(RenderChunk.updateCounter-before)+" pending="+pending);
-        for (int i=0; i<32; i++) gameRenderer.render(.5f);
+        for (int i=0; i<32; i++) drawFrame();
         if (slot<0) {
             System.out.println("WARMED slot="+slot+" count="+ns.length);
             return;
@@ -310,13 +338,46 @@ public final class RouteClient extends Minecraft {
         System.out.flush();
     }
 
+    // The atlas is on unit zero. The remaining buffer bindings belong to
+    // the caller and must survive every batch, including intervening lists.
+    private void verifyBindings() {
+        int[] old=new int[6], marker=new int[6];
+        if(glGetInteger(GL13.GL_ACTIVE_TEXTURE)!=GL13.GL_TEXTURE0) throw new AssertionError("unexpected atlas unit");
+        try {
+            for(int i=0;i<marker.length;i++) {
+                GL13.glActiveTexture(GL13.GL_TEXTURE1+i);
+                old[i]=glGetInteger(GL31.GL_TEXTURE_BINDING_BUFFER);
+                marker[i]=glGenTextures();
+                glBindTexture(GL31.GL_TEXTURE_BUFFER,marker[i]);
+            }
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            drawFrame();
+            glFinish();
+            if(glGetInteger(GL13.GL_ACTIVE_TEXTURE)!=GL13.GL_TEXTURE0) throw new AssertionError("lost atlas unit");
+            for(int i=0;i<marker.length;i++) {
+                GL13.glActiveTexture(GL13.GL_TEXTURE1+i);
+                if(marker[i]==0 || glGetInteger(GL31.GL_TEXTURE_BINDING_BUFFER)!=marker[i])
+                    throw new AssertionError("changed texture binding "+(i+1));
+            }
+        } finally {
+            for(int i=0;i<marker.length;i++) if(marker[i]!=0) {
+                GL13.glActiveTexture(GL13.GL_TEXTURE1+i);
+                glBindTexture(GL31.GL_TEXTURE_BUFFER,old[i]);
+                glDeleteTextures(marker[i]);
+            }
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        }
+        if(glGetError()!=0)throw new AssertionError("GL error during state check");
+        System.out.println("BINDINGS preserved=6 active=0");
+    }
+
     // Switch only submission in a paused private world. World and renderer callbacks
     // remain attached. Controls must agree on either side of a candidate frame.
     private void compareTerrain() throws Exception {
         int warm=Integer.getInteger("scene.warm",450);
         int count=Integer.getInteger("scene.count",1200);
         for(int i=0;i<warm;i++){
-            gameRenderer.render(0.5f);
+            drawFrame();
             if((i%100)==0)System.out.println("WARM "+i+" "+getRenderChunkDebugInfo());
         }
         glFinish();
@@ -328,6 +389,7 @@ public final class RouteClient extends Minecraft {
         f.setAccessible(true);
         Object scene=f.get(null);
         if(scene==null)throw new AssertionError("no renderer");
+        verifyBindings();
         long[][] nanos=new long[2][count];
         int wins=0;
         for(int i=-64;i<count;i++){
@@ -335,7 +397,7 @@ public final class RouteClient extends Minecraft {
                 int arm=(i+j)&1;
                 f.set(null,arm==0?null:scene);
                 long start=System.nanoTime();
-                gameRenderer.render(.5f);
+                drawFrame();
                 glFinish();
                 if(i>=0)nanos[arm][i]=System.nanoTime()-start;
             }
@@ -358,22 +420,22 @@ public final class RouteClient extends Minecraft {
         for(int yaw:new int[]{0,65,109,-137,180,-70,15,25,35,45,55,95,125,155,165,-10,-30,-60,-90,-120,-160,230,260,295}){
             player.lastPitch=player.pitch= n<6?20:n<12?55:n<18?0:78;
             player.lastYaw=player.yaw=yaw;
-            for(int i=0;i<24;i++)gameRenderer.render(.5f);
+            for(int i=0;i<24;i++)drawFrame();
             bracket(f,scene,"ANGLE="+yaw);
             n++;
         }
         for(int k=0;k<40;k++){
             int z=(k<=20?k:40-k)*2;
             player.lastZ=player.prevZ=player.z=0.5+z;
-            gameRenderer.render(.5f);
+            drawFrame();
             for (int i=0; !worldRenderer.compileChunks(player,false); i++) {
                 if (i>10000) throw new IllegalStateException("moving build did not settle");
             }
-            for(int i=0;i<4;i++) gameRenderer.render(.5f);
+            for(int i=0;i<4;i++) drawFrame();
             if(k%4==0 || k==39) {
                 player.lastPitch=player.pitch=20;
                 player.lastYaw=player.yaw=k*9;
-                for(int i=0;i<48;i++)gameRenderer.render(.5f);
+                for(int i=0;i<48;i++)drawFrame();
                 bracket(f,scene,"PATH="+k);
             }
         }
@@ -402,11 +464,11 @@ public final class RouteClient extends Minecraft {
             player.lastZ=player.prevZ=player.z=i%5==0 ? 0.5 : random.nextDouble()*7+.1;
             player.lastYaw=player.yaw=random.nextFloat()*360f-180f;
             player.lastPitch=player.pitch=random.nextFloat()*170f-85f;
-            gameRenderer.render(.5f);
+            drawFrame();
             for (int j=0; !worldRenderer.compileChunks(player,false); j++) {
                 if (j>10000) throw new IllegalStateException("sweep build did not settle");
             }
-            for (int j=0; j<16; j++) gameRenderer.render(.5f);
+            for (int j=0; j<16; j++) drawFrame();
             sample(field,null,before);
             sample(field,scene,actual);
             sample(field,null,after);
@@ -421,7 +483,7 @@ public final class RouteClient extends Minecraft {
 
     private void sample(java.lang.reflect.Field field, Object scene, ByteBuffer frame) throws Exception {
         field.set(null,scene);
-        gameRenderer.render(.5f);
+        drawFrame();
         glReadPixels(0,0,W,H,GL_RGBA,GL_UNSIGNED_BYTE,frame);
         if (glGetError()!=0 || field.get(null)!=scene) throw new AssertionError("Invalid sweep sample");
     }
@@ -430,7 +492,7 @@ public final class RouteClient extends Minecraft {
         for(char arm:new char[]{'A','B','A'}){
             Object selected=arm=='A' ? null : scene;
             field.set(null,selected);
-            gameRenderer.render(.5f);
+            drawFrame();
             glFinish();
             if(field.get(null)!=selected) throw new AssertionError("Renderer changed during control");
             System.out.println(view+" "+arm);

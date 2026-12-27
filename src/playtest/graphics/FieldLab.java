@@ -30,16 +30,16 @@ final class FieldLab {
 
     private void settle() {
         relight();
-        game.gameRenderer.render(.5f);
+        game.drawFrame();
         int limit=0;
         while(!game.worldRenderer.compileChunks(game.player,false))
             if(++limit>12000) throw new IllegalStateException("Scene did not settle");
-        for(int i=0;i<32;i++) game.gameRenderer.render(.5f);
+        for(int i=0;i<32;i++) game.drawFrame();
         glFinish();
     }
 
     private byte[] pixels() {
-        game.gameRenderer.render(.5f);
+        game.drawFrame();
         glReadPixels(0,0,game.width,game.height,GL_RGBA,GL_UNSIGNED_BYTE,image);
         if(glGetError()!=0) throw new IllegalStateException("OpenGL capture failed");
         byte[] bytes=new byte[image.capacity()];
@@ -99,7 +99,7 @@ final class FieldLab {
     private long draw() {
         long start=System.nanoTime();
         for(int i=0;i<32;i++) {
-            game.gameRenderer.render(.5f);
+            game.drawFrame();
             glFinish();
         }
         return System.nanoTime()-start;
@@ -138,7 +138,7 @@ final class FieldLab {
                 if(skip!=hidden) throw new AssertionError("barrier classifier");
                 try {
                     if(skip) entities.removeAll(group);
-                    game.gameRenderer.render(.5f);
+                    game.drawFrame();
                     glFinish();
                 } finally {
                     if(skip) {
@@ -165,6 +165,106 @@ final class FieldLab {
         boolean changed=!Arrays.equals(before,pixels());
         System.out.println("ANIMATION hidden="+hidden+" changed="+changed+" ticks=64 ns="+elapsed);
         if (changed==hidden) throw new AssertionError("animation witness "+hidden);
+    }
+
+    // The private fixture has one possible occluder in the z=4 plane.
+    // A ray from a fixed eye to any point of a padded box intersects this
+    // plane inside the rectangle spanned by the eight projected corners.
+    private final long[] wall=new long[19];
+    private boolean published;
+
+    private void publishWall() {
+        published=false;
+        settle();
+        Arrays.fill(wall,0);
+        for (int y=84;y<=102;y++) for (int x=-9;x<=9;x++)
+            if(world.getBlock(x,y,4)==1) wall[y-84]|=1L<<(x+9);
+        published=true;
+    }
+
+    private boolean covered(PigEntity pig) {
+        if(!published) return false;
+        double ex=game.player.x, ey=game.player.y, ez=game.player.z;
+        double near=pig.shape.minZ-1, far=pig.shape.maxZ+1;
+        if(!(ez<3 && near>5)) return false;
+        double a=(4.5-ez)/(near-ez), b=(4.5-ez)/(far-ez);
+        double left=pig.shape.minX-1-ex, right=pig.shape.maxX+1-ex;
+        double down=pig.shape.minY-4-ey, up=pig.shape.maxY+2-ey;
+        int x0=(int)Math.floor(ex+Math.min(a*left,b*left)-0.25);
+        int x1=(int)Math.floor(ex+Math.max(a*right,b*right)+0.25);
+        int y0=(int)Math.floor(ey+Math.min(a*down,b*down)-0.25);
+        int y1=(int)Math.floor(ey+Math.max(a*up,b*up)+0.25);
+        if(x0< -9 || x1>9 || y0<84 || y1>102) return false;
+        long bits=((1L<<(x1-x0+1))-1)<<(x0+9);
+        for(int y=y0;y<=y1;y++) if((wall[y-84]&bits)!=bits) return false;
+        return true;
+    }
+
+    @SuppressWarnings({"unchecked","rawtypes"})
+    private void moving() {
+        List entities=world.entities;
+        List saved=new ArrayList(entities);
+        List<PigEntity> skip=new ArrayList<>();
+        int trials=0, hidden=0, partial=0, visible=0;
+        long base=0, guarded=0;
+        game.player.lastPitch=game.player.pitch=0;
+        for(int hole:new int[]{-20,0,-3,3,20}) {
+            published=false;
+            for(int x=-9;x<=9;x++) for(int y=84;y<=102;y++)
+                world.setBlock(x,y,4,hole==20 || (hole==x && y>=89 && y<=95)?0:1);
+            for(PigEntity pig:group) if(covered(pig)) throw new AssertionError("stale wall");
+            publishWall();
+            for(int dx:new int[]{0,-6,6,2,-2,0}) {
+                double yaw=Math.toDegrees(Math.atan2(dx,11.5));
+                game.player.setPositionAndAngles(dx+.5,91,.5,(float)yaw,0);
+                game.player.lastX=game.player.prevX=game.player.x;
+                game.player.lastY=game.player.prevY=game.player.y;
+                game.player.lastZ=game.player.prevZ=game.player.z;
+                game.player.lastYaw=game.player.yaw=(float)yaw;
+                for(int j=0;j<4;j++) game.drawFrame();
+                byte[] before=pixels();
+                skip.clear();
+                for(PigEntity pig:group) if(covered(pig)) skip.add(pig);
+                if(hole==20 && !skip.isEmpty()) throw new AssertionError("open wall");
+                if(skip.size()>0 && skip.size()<64)partial++;
+                hidden+=skip.size();
+                if((trials&1)==0) base+=draw();
+                byte[] selected,none;
+                try {
+                    entities.removeAll(skip);
+                    selected=pixels();
+                    entities.removeAll(group);
+                    none=pixels();
+                } finally {
+                    entities.clear();
+                    entities.addAll(saved);
+                }
+                if(!Arrays.equals(before,none))visible++;
+                long start=System.nanoTime();
+                for(int frame=0;frame<32;frame++) {
+                    skip.clear();
+                    for(PigEntity pig:group) if(covered(pig)) skip.add(pig);
+                    try {
+                        if(!skip.isEmpty())entities.removeAll(skip);
+                        game.drawFrame();
+                        glFinish();
+                    } finally {
+                        if(!skip.isEmpty()){
+                            entities.clear();
+                            entities.addAll(saved);
+                        }
+                    }
+                }
+                guarded+=System.nanoTime()-start;
+                if((trials&1)!=0) base+=draw();
+                if(!Arrays.equals(before,pixels()))throw new AssertionError("unstable moving scene");
+                if(!Arrays.equals(before,selected))throw new AssertionError("unsafe omission "+hole+" "+dx);
+                trials++;
+            }
+        }
+        if(partial==0 || hidden==0 || visible==0)throw new AssertionError("missing occlusion witness");
+        System.out.println("VIEWPORT trials="+trials+" partial="+partial+" visible="+visible+
+                " omitted="+hidden+" frames="+(trials*32)+" normal="+base+" guarded="+guarded);
     }
 
     void run() throws Exception {
@@ -208,6 +308,7 @@ final class FieldLab {
         capture(3);
         animation(false);
         capture(4);
+        moving();
         System.out.println("FIELD complete");
     }
 }

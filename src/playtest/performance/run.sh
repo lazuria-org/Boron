@@ -28,6 +28,12 @@ case ${1:-help} in
       "${compile[@]}" -cp "$server" "$src/SaveLab.java" "$src/RecoveryLab.java"
       "${run[@]}" -cp "$scratch:$server" SaveLab "$@"
     fi ;;
+  reads)
+    # Use an isolated directory on the filesystem under measurement.
+    io=$(realpath "${2:?existing private filesystem test directory}")
+    test -d "$io"
+    "${compile[@]}" "$src/ReadLab.java"
+    "$jre/bin/java" -Djava.io.tmpdir="$io" -cp "$scratch" ReadLab ;;
   wire)
     named="${LAZURIA:?built local loader}/target/loader/game/client-named.jar"
     "${compile[@]}" -cp "$named" "$src/WireLab.java"
@@ -54,5 +60,5 @@ case ${1:-help} in
         seen++
       } END { exit !seen || bad > 0 }' "$log"
     done ;;
-  *) echo 'Choose saves, masks, wire or blast.' >&2; exit 2 ;;
+  *) echo 'Choose saves, masks, reads, wire or blast.' >&2; exit 2 ;;
 esac

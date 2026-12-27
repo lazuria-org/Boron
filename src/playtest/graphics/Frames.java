@@ -68,6 +68,8 @@ final class Frames {
     private static void stock(Trial t) throws IOException {
         streams(t);
         t.require("PAIRS ", "medianGainNS=");
+        t.require("BINDINGS ","preserved=6 active=0");
+        if (t.value("STATS ","mixed")<=0) throw new AssertionError("No multi-buffer run");
         t.require("MEASURED arm=0 ", "p99MS=");
         t.require("MEASURED arm=1 ", "p99MS=");
         t.require("RESET ", "inactive");
@@ -114,12 +116,28 @@ final class Frames {
     }
 
     private static void paired(Trial control, Trial candidate) throws IOException {
-        if (Files.exists(control.game.resolve("mods/boron.jar")) ||
-                control.log.stream().anyMatch(s -> s.startsWith("BORON_")))
-            throw new AssertionError("Boron in control");
+        paired(control,candidate,null);
+    }
+
+    private static void paired(Trial control, Trial candidate, Path previous) throws IOException {
+        Path mod=Path.of("mods","boron.jar");
         List<Path> expected=archives(control.game);
+        if (previous==null) {
+            if (Files.exists(control.game.resolve(mod)) ||
+                    control.log.stream().anyMatch(s -> s.startsWith("BORON_")))
+                throw new AssertionError("Boron in control");
+        } else {
+            if (!expected.remove(mod)) throw new AssertionError("Missing reference build");
+            equal(previous,control.game.resolve(mod));
+            if (Files.mismatch(previous,candidate.game.resolve(mod))==-1)
+                throw new AssertionError("Identical Boron builds");
+            for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
+                control.require("BORON_RENDER "+target+" ", "");
+            control.require("BORON_TERRAIN ", "");
+            streams(control);
+        }
         List<Path> actual=archives(candidate.game);
-        if (!actual.remove(Path.of("mods","boron.jar")) || !actual.equals(expected))
+        if (!actual.remove(mod) || !actual.equals(expected))
             throw new AssertionError("Different mod archives");
         for (Path file : expected) equal(control.game.resolve(file),candidate.game.resolve(file));
         if (!control.log.stream().filter(s -> s.startsWith("RENDERER ")).toList()
@@ -159,13 +177,14 @@ final class Frames {
         System.out.println("5 mixed-section states and 2 game frames matched");
     }
 
-    private static void travel(Path jar, Trial control, Trial candidate, String order) throws IOException {
+    private static void travel(Path previous, Path jar, Trial control, Trial candidate, String order) throws IOException {
         streams(candidate);
-        paired(control,candidate);
+        paired(control,candidate,previous);
         equal(jar,candidate.game.resolve("mods/boron.jar"));
         for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
             candidate.require("BORON_RENDER "+target+" ", "");
         candidate.require("BORON_TERRAIN ", "");
+        if (candidate.value("STATS ", "mixed")<=0) throw new AssertionError("Only one buffer per run");
         if (candidate.value("STATS ", "multi")<=0 || candidate.value("STATS ", "pending")!=0)
             throw new AssertionError("Inactive or unfinished travel geometry");
         control.require("TRAVEL_FIXTURE ", "animals=0");
@@ -195,14 +214,49 @@ final class Frames {
         }
         System.out.println("Matched 14 frames and eight rebuild counts per arm. FPS "
                 +(2880e9/original)+" vs "+(2880e9/optimized));
-        if (optimized>=original) throw new AssertionError("No moving frame gain");
+        if (previous!=null) {
+            if (control.value("BORON_RESET ","multi")<=0 || control.value("BORON_RESET ","pending")!=0)
+                throw new AssertionError("Inactive reference renderer");
+            for (Trial t:List.of(control,candidate))
+                System.out.println(t.value("BORON_RESET ","batched")+" layers in "+t.value("BORON_RESET ","multi")+" calls");
+        } else if (optimized>=original) throw new AssertionError("No moving frame gain");
     }
 
-    private static long active(Trial t,String order,char arm) throws IOException {
+    private static void timing(Trial t,int slot,String prefix,long motion) {
+        List<String> lines=t.log.stream().filter(s->s.startsWith("FRAME "+slot+" ")).toList();
+        if(lines.size()!=360) throw new AssertionError("Incomplete frame trace");
+        long[] samples=new long[360];
+        long sum=0, rebuilt=0, simulation=0, rendering=0, completion=0, start=-1;
+        for(int i=0;i<samples.length;i++) {
+            String[] f=lines.get(i).split(" ");
+            if(f.length!=8 || Integer.parseInt(f[2])!=i)
+                throw new AssertionError("Unexpected frame order");
+            long clock=Long.parseLong(f[3]), sim=Long.parseLong(f[4]), draw=Long.parseLong(f[5]);
+            long gpu=Long.parseLong(f[6]), updates=Long.parseLong(f[7]);
+            if(i==0) start=clock;
+            if(clock!=start || start<0 || sim<0 || draw<0 || gpu<0 || updates<0)
+                throw new AssertionError("Invalid frame interval");
+            samples[i]=Math.addExact(Math.addExact(sim,draw),gpu);
+            sum=Math.addExact(sum,samples[i]);
+            rebuilt=Math.addExact(rebuilt,updates);
+            simulation+=sim;
+            rendering+=draw;
+            completion+=gpu;
+        }
+        java.util.Arrays.sort(samples);
+        long p99=samples[(int)Math.ceil(.99*samples.length)-1];
+        if(sum!=motion || t.value(prefix,"p99")!=p99 || t.value(prefix,"max")!=samples[samples.length-1]
+                || t.value(prefix,"rebuilt")!=rebuilt)
+            throw new AssertionError("Frame trace disagrees with active summary");
+        System.out.println("slot="+slot+" setup_tick_ns="+simulation+" render_ns="+rendering+
+                " finish_ns="+completion+" p99_ns="+p99+" max_ns="+samples[samples.length-1]);
+    }
+
+    private static long active(Trial t,String order,char arm,boolean loader) throws IOException {
         t.require("TRAVEL "+arm+" ",order+" complete");
         t.require("TRAVEL_FIXTURE ","animals=0");
         List<String> drains=t.log.stream().filter(s->s.startsWith("DRAIN ")).toList();
-        if (drains.size()!=4 || t.log.stream().filter(s->s.startsWith("ACTIVE ")).count()!=4)
+        if (t.log.stream().filter(s->s.startsWith("FRAME ")).count()!=1440 || drains.size()!=4 || t.log.stream().filter(s->s.startsWith("ACTIVE ")).count()!=4)
             throw new AssertionError("Incomplete active trial");
         long total=0, moving=0, drain=0;
         int trip=0;
@@ -215,8 +269,11 @@ final class Frames {
                     || t.value(prefix,"settled")<t.value(prefix,"rebuilt")
                     || t.value(prefix,"time")!=66+60L*trip)
                 throw new AssertionError("Invalid active timing or world clock");
+            timing(t,slot,prefix,motion);
             String state=drains.get(trip);
-            if (arm=='a' ? !state.equals("DRAIN loader") :
+            if (arm=='b' && !state.matches("DRAIN .*mixed=[1-9]\\d* .*"))
+                throw new AssertionError("No active multi-buffer run");
+            if (loader ? !state.equals("DRAIN loader") :
                     !state.matches("DRAIN .*pending=0 .*drawn=[1-9]\\d* .*queued=0 multi=[1-9]\\d* .*"))
                 throw new AssertionError("Inactive renderer or unfinished jobs");
             int shot=5+3*trip++;
@@ -232,10 +289,10 @@ final class Frames {
         return total;
     }
 
-    private static void live(Path jar,Path a,Path b,String order) throws IOException {
+    private static void live(Path previous,Path jar,Path a,Path b,String order) throws IOException {
         Trial control=Trial.read(a,"1920x1080",true), candidate=Trial.read(b,"1920x1080",true);
         streams(candidate);
-        paired(control,candidate);
+        paired(control,candidate,previous);
         equal(jar,candidate.game.resolve("mods/boron.jar"));
         for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
             candidate.require("BORON_RENDER "+target+" ", "");
@@ -244,7 +301,7 @@ final class Frames {
             if (Files.size(view)!=1920L*1080*4) throw new AssertionError("Invalid startup image");
             equal(view,candidate.game.resolve("shot"+i+".rgba"));
         }
-        long original=active(control,order,'a'), optimized=active(candidate,order,'b');
+        long original=active(control,order,'a',previous==null), optimized=active(candidate,order,'b',false);
         System.out.println(order+" finished with stable same-world comparisons. Time change "
                 +100.0*(optimized-original)/original+"%");
     }
@@ -267,8 +324,15 @@ final class Frames {
                 t.require("ANIMATION hidden=true changed=false ","ticks=64");
                 t.require("REVEAL ticks=64 ","changed=true");
                 t.require("ANIMATION hidden=false changed=true ","ticks=64");
+                t.require("VIEWPORT trials=30 ", "frames=960 ");
+                if (t.value("VIEWPORT ","partial")>30 || t.value("VIEWPORT ","visible")>30 ||
+                        t.value("VIEWPORT ","omitted")>=30*64) throw new AssertionError("Impossible visibility counts");
+                for (String key : List.of("partial", "visible", "omitted", "normal", "guarded"))
+                    if (t.value("VIEWPORT ",key)<=0) throw new AssertionError("Missing visibility evidence");
                 t.require("FIELD ","complete");
             }
+            for(String key : List.of("partial","visible","omitted"))
+                if(a.value("VIEWPORT ",key)!=b.value("VIEWPORT ",key)) throw new AssertionError("Visibility counts differ");
             for(int i=0;i<5;i++) {
                 int start=i*3;
                 for(Trial t:List.of(a,b)) {
@@ -281,9 +345,17 @@ final class Frames {
             System.out.println("Three cross-client views and five frozen field comparisons per client matched");
             return;
         }
+        Path previous=null;
+        if (args.length>0 && args[0].equals("--against")) {
+            if (args.length!=8 || !(args[2].equals("--travel") || args[2].equals("--live")))
+                throw new IllegalArgumentException("--against previous.jar --travel|--live jar a1 b1 a2 b2");
+            previous=Path.of(args[1]);
+            args=java.util.Arrays.copyOfRange(args,2,args.length);
+            System.out.println("Isolated build comparison. Timing is diagnostic only.");
+        }
         if (args.length==6 && args[0].equals("--live")) {
-            live(Path.of(args[1]),Path.of(args[2]),Path.of(args[3]),"abbabaab");
-            live(Path.of(args[1]),Path.of(args[4]),Path.of(args[5]),"baababba");
+            live(previous,Path.of(args[1]),Path.of(args[2]),Path.of(args[3]),"abbabaab");
+            live(previous,Path.of(args[1]),Path.of(args[4]),Path.of(args[5]),"baababba");
             return;
         }
         if (args.length>0 && args[0].equals("--travel")) {
@@ -292,8 +364,8 @@ final class Frames {
             Path jar=Path.of(args[1]);
             Trial first=Trial.read(Path.of(args[2]),"1920x1080");
             Trial second=Trial.read(Path.of(args[4]),"1920x1080");
-            travel(jar,first,Trial.read(Path.of(args[3]),"1920x1080"),"abbabaab");
-            travel(jar,second,Trial.read(Path.of(args[5]),"1920x1080"),"baababba");
+            travel(previous,jar,first,Trial.read(Path.of(args[3]),"1920x1080"),"abbabaab");
+            travel(previous,jar,second,Trial.read(Path.of(args[5]),"1920x1080"),"baababba");
             equal(first.game.resolve("mods/lazuria-loader-b1.7.3-client-0.1.0.jar"),
                     second.game.resolve("mods/lazuria-loader-b1.7.3-client-0.1.0.jar"));
             for (int i=0; i<14; i++)
