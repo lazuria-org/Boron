@@ -17,8 +17,9 @@ or dependency on Aero. The game still owns the world and the block callbacks.
   reads the full world for lighting and for every adjacent block.
 - Up to four workers build a compact surface mesh and compute visibility
   through each section. On the tested stock desktop path, Boron submits
-  terrain in ordered batches with a radial fog shader. The game still
-  produces its face stream and original display lists on the client thread.
+  terrain in game order across up to six buffers per batch, with radial
+  fog. The game still produces its face stream and original display lists
+  on the client thread.
 - The indexed path works on a compatible OpenGL 3.2 context. The compact
   path has additional [driver requirements](docs/renderer.md). A renderer
   supplied by another mod retains control of its custom sections.
@@ -29,7 +30,8 @@ or dependency on Aero. The game still owns the world and the block callbacks.
 The renderer reuses up to 8 MiB of detached vertex arrays per scene. This
 limit covers spare arrays only. Boron adds no native runtime dependency.
 
-See [the current optimization results and limits](docs/optimization.md),
+See [the current measurements and frame analysis](docs/render-tail.md),
+[the stream reuse experiments](docs/optimization.md),
 [the terrain renderer and frame tests](docs/renderer.md),
 [the earlier terrain measurements](docs/terrain.md),
 [evidence and limits](docs/evidence.md) and
