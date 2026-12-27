@@ -1,5 +1,8 @@
 # Two sources of stalls in Beta 1.7.3
 
+For the resulting implementation, paired runs and limits see
+[synchronous saves and new worlds](saves.md).
+
 Measured 2026-12-27. Keep the current renderer. Investigate periodic
 saves on both sides and first visits to terrain on the side running the
 world. In a remote game the host owns the world. Neither experiment

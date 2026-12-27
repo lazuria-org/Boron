@@ -277,3 +277,40 @@ and raw frames. Back in the Boron checkout, use JDK 21 to verify them.
 A missing witness, an unstable control, an unexpected candidate JAR or a
 different pixel fails verification. Frame files, saves and logs remain
 private. Headless Worldline jobs cannot substitute for these checks.
+
+## StationAPI with classic mods
+
+On 2026-12-27 a separate Windows client pair ran the private Mango pack
+with StationAPI 2.0.0-alpha.6.5 added to both copies. Run the pack fixture
+above on Java 21. Supply the reviewed Babric libraries, the matching
+`intermediary-upstream-b1.7.3-v2.jar` in the game directory and the
+LazuriaLoader JVM arguments for classic jar-mods. Use disposable worlds.
+StationAPI converted 784 chunks in each copy. Never use a player save
+for a conversion test.
+
+    java src/playtest/graphics/Frames.java --station build/boron.jar \
+      "$STATION_TRIAL" "$STATION_CONTROL"
+
+With the [region build](saves.md) both clients initialized ModLoader
+Beta 1.7.3, MinecraftForge 1.0.6 and StationAPI on the RTX 4060. The
+candidate registered Boron and applied the region and visibility patches.
+WORLD, GROUP and STREAM transforms were logged, but SECTION was absent.
+The builder was `net.minecraft.unmapped.C_68333747` and the Boron terrain
+fixture reported inactive. The five states (air, IC2 machine, wooden
+BuildCraft pipe, machine, air) and both game frames were byte-identical.
+The accelerated pack verifier correctly rejected this pair. There is
+no evidence of a terrain speedup here.
+
+The four converted region files occupied 3,457,024 bytes in each
+installation. Of the 784 occupied slots, 194 had different compressed
+streams. After decompression, all 784 payloads matched byte for byte.
+The verifier compares the entire record, including StationAPI's extended
+tags that a stock server NBT parser cannot read. A separate private copy
+with the wrong location in slot zero failed at that slot. This tests
+conversion and storage, not loading a converted save without StationAPI.
+
+This result covers the Windows client with this set of archives. The
+Linux mixed launch failed in both arms before display creation with a
+local LWJGL and JDK 21 native library mismatch. The standalone Mango and
+Silver checks and the host tests use separate installations without
+StationAPI.
