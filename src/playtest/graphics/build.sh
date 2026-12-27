@@ -13,7 +13,7 @@ mkdir "$out/boot" "$out/guest"
 compile=(javac -proc:none --release 8 -Xlint:-options -encoding UTF-8)
 "${compile[@]}" -cp "$build/classes/launch:$deps/fabric-loader-0.19.3.jar" \
   -d "$out/boot" "$src/RouteBoot.java"
-"${compile[@]}" -cp "$named:$deps/lwjgl-2.9.3.jar" -d "$out/guest" "$src/RouteClient.java"
+"${compile[@]}" -cp "$named:$deps/lwjgl-2.9.3.jar" -d "$out/guest" "$src/RouteClient.java" "$src/FieldLab.java"
 jar cf "$out/named.jar" -C "$out/guest" .
 for ns in intermediary clientOfficial; do
   java -cp "$build/classes/core:$build/classes/spi:$build/classes/launch:$deps/*" \

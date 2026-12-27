@@ -11,7 +11,8 @@ import org.lwjgl.opengl.*;
 import static org.lwjgl.opengl.GL11.*;
 
 public final class RouteClient extends Minecraft {
-    private static final boolean TRAVEL=Boolean.getBoolean("scene.travel");
+    private static final boolean LIVE=Boolean.getBoolean("scene.live");
+    private static final boolean TRAVEL=LIVE || Boolean.getBoolean("scene.travel");
     private static final int W=TRAVEL?1920:960,H=TRAVEL?1080:540;
     private static final boolean PACK=Boolean.getBoolean("scene.pack");
     private RouteClient(Canvas canvas) { super(null,canvas,null,W,H,false); session=new Session("RenderTrial","-"); }
@@ -45,7 +46,7 @@ public final class RouteClient extends Minecraft {
         exercise();
     }
     private int ticks;
-    @Override public void tick(){super.tick(); if(++ticks==40)try{exercise();}catch(Throwable t){t.printStackTrace();Runtime.getRuntime().halt(4);}}
+    @Override public void tick(){super.tick(); if(PACK && ++ticks==40)try{exercise();}catch(Throwable t){t.printStackTrace();Runtime.getRuntime().halt(4);}}
     private void exercise() throws Exception {
         System.out.println("RENDERER "+glGetString(GL_RENDERER)+" "+glGetString(GL_VERSION)+" "+width+"x"+height);
         Display.setVSyncEnabled(false);
@@ -86,6 +87,13 @@ public final class RouteClient extends Minecraft {
             if (++builds>10000) throw new IllegalStateException("build did not settle");
         }
         System.out.println("BUILT "+builds);
+        if (Boolean.getBoolean("scene.field")) {
+            new FieldLab(this).run();
+            report();
+            worldRenderer.reload();
+            System.out.flush();
+            Runtime.getRuntime().halt(0);
+        }
         if (TRAVEL) { travel(); return; }
         if (!PACK) {
             compareTerrain();
@@ -133,8 +141,8 @@ public final class RouteClient extends Minecraft {
         System.out.flush();
         Runtime.getRuntime().halt(0);
     }
-    // Two independent disposable clients take turns. Neither runs the world
-    // simulation during the timed camera path. Drain outstanding rebuilds after it.
+    // Two independent disposable clients take turns. The live trial also
+    // advances the simulation and times the drain after each trip.
     private void travel() throws Exception {
         // Saved animals pick different headings even in loader-only controls.
         // Initial compilation loads more chunks. Prepare the fixture after it.
@@ -167,8 +175,8 @@ public final class RouteClient extends Minecraft {
         }
         Files.createFile(sync.resolve(arm));
         long start=System.nanoTime();
-        // Prime the moving workload in both JVMs before timing the same order.
-        String schedule=order+order;
+        // Only the paused trial repeats a full untimed circuit.
+        String schedule=LIVE ? order : order+order;
         for (int slot=0; slot<schedule.length(); slot++) {
             if (schedule.charAt(slot)!=arm.charAt(0)) continue;
             while (!Files.exists(sync.resolve("a")) || !Files.exists(sync.resolve("b"))
@@ -181,16 +189,85 @@ public final class RouteClient extends Minecraft {
                 gameRenderer.render(.5f);
                 glFinish();
             }
-            trip(slot-order.length(), slot<2);
+            if (LIVE) activeTrip(slot);
+            else trip(slot-order.length(), slot<2);
             Files.createFile(sync.resolve("done"+slot));
         }
-        if ("b".equals(arm)) {
+        if ("b".equals(arm) && !LIVE) {
             System.out.println("STATS "+Class.forName("dev.boron.Renderer").getMethod("stats").invoke(null));
         }
         worldRenderer.reload();
         System.out.println("TRAVEL "+arm+" "+order+" complete");
         System.out.flush();
         Runtime.getRuntime().halt(0);
+    }
+
+    // Advance the original client and world on a fixed frame schedule. Wall
+    // time includes remaining section work and uploads, without readback.
+    private void activeTrip(int slot) throws Exception {
+        int before=RenderChunk.updateCounter;
+        long clock=world.getTime();
+        long[] ns=new long[360];
+        long start=System.nanoTime(), last=start;
+        for (int i=0; i<ns.length; i++) {
+            double z=.5+40*(1-Math.cos(2*Math.PI*(i+1)/ns.length));
+            player.setPositionAndAngles(.5,91,z,0,20);
+            if (i%6==0) {
+                openScreen(null);
+                paused=false;
+                tick();
+                player.setPositionAndAngles(.5,91,z,0,20);
+            }
+            player.lastX=player.prevX=player.x;
+            player.lastY=player.prevY=player.y;
+            player.lastZ=player.prevZ=player.z;
+            player.lastYaw=player.yaw=0;
+            player.lastPitch=player.pitch=20;
+            gameRenderer.render(.5f);
+            glFinish();
+            long now=System.nanoTime();
+            ns[i]=now-last;
+            last=now;
+        }
+        int moving=RenderChunk.updateCounter-before, iterations=0;
+        while (!worldRenderer.compileChunks(player,false))
+            if (++iterations>20000) throw new IllegalStateException("Active trip did not settle");
+        for(int i=0; i<32; i++) gameRenderer.render(.5f);
+        glFinish();
+        long end=System.nanoTime();
+        if(world.getTime()-clock!=60 || glGetError()!=0)
+            throw new IllegalStateException("Unstable tick clock "+(world.getTime()-clock));
+        try {
+            String state=(String)Class.forName("dev.boron.Renderer").getMethod("stats").invoke(null);
+            System.out.println("DRAIN "+state);
+            if (!state.contains(" pending=0 ") || !state.contains(" queued=0 "))
+                throw new IllegalStateException("Worker queue did not settle");
+        } catch(ClassNotFoundException control) {
+            System.out.println("DRAIN loader");
+        }
+        // The original game advances animation and entity state independently
+        // in each JVM. Compare the same world with no tick between samples.
+        Class<?> renderer=null;
+        try { renderer=Class.forName("dev.boron.Renderer"); }
+        catch (ClassNotFoundException control) { /* loader alone */ }
+        java.lang.reflect.Field field=renderer==null ? null : renderer.getDeclaredField("scene");
+        if (field!=null) field.setAccessible(true);
+        Object scene=field==null ? null : field.get(null);
+        if (renderer!=null && scene==null) throw new AssertionError("Missing scene");
+        try {
+            for (int i=0;i<3;i++) {
+                if (field!=null) field.set(null,i==1 ? scene : null);
+                gameRenderer.render(.5f);
+                glFinish();
+                capture();
+            }
+        } finally { if (field!=null) field.set(null,scene); }
+        Arrays.sort(ns);
+        System.out.println("ACTIVE slot="+slot+" frames="+ns.length+" ticks=60 time="+world.getTime()
+                +" entities="+world.entities.size()+" rebuilt="+moving+" settled="+(RenderChunk.updateCounter-before)
+                +" wall="+(end-start)+" motion="+(last-start)+" drain="+(end-last)
+                +" p99="+ns[(int)Math.ceil(.99*ns.length)-1]+" max="+ns[ns.length-1]);
+        System.out.flush();
     }
 
     private void trip(int slot, boolean sample) throws Exception {

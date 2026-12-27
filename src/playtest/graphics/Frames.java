@@ -8,11 +8,16 @@ import java.util.List;
 final class Frames {
     private record Trial(Path game, List<String> log) {
         static Trial read(Path dir, String resolution) throws IOException {
+            return read(dir,resolution,false);
+        }
+
+        static Trial read(Path dir, String resolution, boolean active) throws IOException {
             Path stdout = Files.isRegularFile(dir.resolve("stdout")) ? dir.resolve("stdout") : dir.resolve("out");
             Trial t = new Trial(dir.resolve(".minecraft"),
                     Files.readAllLines(stdout, StandardCharsets.ISO_8859_1));
             t.require("RENDERER ", resolution);
-            t.require("MEASURED ", "fps=");
+            if (active) t.require("ACTIVE ", "drain=");
+            else t.require("MEASURED ", "fps=");
             return t;
         }
 
@@ -173,7 +178,62 @@ final class Frames {
         if (optimized>=original) throw new AssertionError("No moving frame gain");
     }
 
+    private static long active(Trial t,String order,char arm) throws IOException {
+        t.require("TRAVEL "+arm+" ",order+" complete");
+        t.require("TRAVEL_FIXTURE ","animals=0");
+        List<String> drains=t.log.stream().filter(s->s.startsWith("DRAIN ")).toList();
+        if (drains.size()!=4 || t.log.stream().filter(s->s.startsWith("ACTIVE ")).count()!=4)
+            throw new AssertionError("Incomplete active trial");
+        long total=0, moving=0, drain=0;
+        int trip=0;
+        for (int slot=0;slot<order.length();slot++) {
+            if (order.charAt(slot)!=arm) continue;
+            String prefix="ACTIVE slot="+slot+" frames=360 ticks=60 ";
+            long elapsed=t.value(prefix,"wall"), motion=t.value(prefix,"motion"), tail=t.value(prefix,"drain");
+            if (tail<=0 || motion<=0 || elapsed!=motion+tail || t.value(prefix,"p99")<=0
+                    || t.value(prefix,"max")<t.value(prefix,"p99") || t.value(prefix,"rebuilt")<=0
+                    || t.value(prefix,"settled")<t.value(prefix,"rebuilt")
+                    || t.value(prefix,"time")!=66+60L*trip)
+                throw new AssertionError("Invalid active timing or world clock");
+            String state=drains.get(trip);
+            if (arm=='a' ? !state.equals("DRAIN loader") :
+                    !state.matches("DRAIN .*pending=0 .*drawn=[1-9]\\d* .*queued=0 multi=[1-9]\\d* .*"))
+                throw new AssertionError("Inactive renderer or unfinished jobs");
+            int shot=5+3*trip++;
+            Path before=t.game.resolve("shot"+shot+".rgba");
+            if (Files.size(before)!=1920L*1080*4) throw new AssertionError("Invalid active image");
+            equal(before,t.game.resolve("shot"+(shot+2)+".rgba"));
+            equal(before,t.game.resolve("shot"+(shot+1)+".rgba"));
+            total+=elapsed;
+            moving+=motion;
+            drain+=tail;
+        }
+        System.out.println(arm+" total_ns="+total+" motion_ns="+moving+" drain_ns="+drain);
+        return total;
+    }
+
+    private static void live(Path jar,Path a,Path b,String order) throws IOException {
+        Trial control=Trial.read(a,"1920x1080",true), candidate=Trial.read(b,"1920x1080",true);
+        paired(control,candidate);
+        equal(jar,candidate.game.resolve("mods/boron.jar"));
+        for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
+            candidate.require("BORON_RENDER "+target+" ", "");
+        for (int i=0;i<5;i++) {
+            Path view=control.game.resolve("shot"+i+".rgba");
+            if (Files.size(view)!=1920L*1080*4) throw new AssertionError("Invalid startup image");
+            equal(view,candidate.game.resolve("shot"+i+".rgba"));
+        }
+        long original=active(control,order,'a'), optimized=active(candidate,order,'b');
+        System.out.println(order+" finished with stable same-world comparisons. Time change "
+                +100.0*(optimized-original)/original+"%");
+    }
+
     public static void main(String[] args) throws IOException {
+        if (args.length==6 && args[0].equals("--live")) {
+            live(Path.of(args[1]),Path.of(args[2]),Path.of(args[3]),"abbabaab");
+            live(Path.of(args[1]),Path.of(args[4]),Path.of(args[5]),"baababba");
+            return;
+        }
         if (args.length>0 && args[0].equals("--travel")) {
             if (args.length!=6)
                 throw new IllegalArgumentException("--travel jar control1 candidate1 control2 candidate2");
