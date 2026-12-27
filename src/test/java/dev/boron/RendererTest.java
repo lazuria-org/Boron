@@ -141,7 +141,41 @@ public final class RendererTest {
         check(replacement.visible, "stale section removed replacement");
     }
 
+    private static void streamOwnership() {
+        Streams pool=new Streams();
+        int[] src=new int[192];
+        Arrays.fill(src,17);
+        SectionMesh.Layer a=new SectionMesh.Layer(pool), b=new SectionMesh.Layer(pool);
+        check(a.capture(src,96,12,7) && a.words.length==128, "round up detached stream");
+        int[] first=a.words;
+        Arrays.fill(src,29);
+        check(b.capture(src,96,12,7) && first!=b.words && first[0]==17, "live worker alias");
+        check(pool.copied==2*96*4 && pool.allocated==2*128*4, "capture accounting");
+        a.release();
+        a.release();
+        check(pool.retained==128 && a.words==null, "double release");
+        SectionMesh.Layer c=new SectionMesh.Layer(pool);
+        Arrays.fill(src,37);
+        check(c.capture(src,120,15,7) && c.words==first, "same bucket");
+        check(c.words[119]==37 && b.words[95]==29 && pool.retained==0, "copy wrote stale data");
+        check(pool.reused==128*4, "reuse accounting");
+        c.release();
+        b.release();
+        int[] large=new int[Streams.MAX_WORDS+8];
+        int kept=pool.retained;
+        pool.recycle(pool.copy(large,large.length));
+        check(pool.retained==kept, "retained oversize input");
+        Streams full=new Streams();
+        for(int i=0;i<12;i++) full.recycle(new int[Streams.MAX_WORDS]);
+        check(full.retained==Streams.LIMIT, "scene budget");
+        for(int i=0;i<8;i++) full.copy(large,Streams.MAX_WORDS);
+        check(full.retained==0 && full.allocated==0, "did not reuse large streams");
+        for(int i=0;i<32;i++) full.recycle(new int[64]);
+        check(full.retained==16*64, "bucket budget");
+    }
+
     public static void main(String[] args) {
+        streamOwnership();
         geometry();
         SurfaceTest.run();
         transforms();

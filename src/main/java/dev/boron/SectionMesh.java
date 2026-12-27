@@ -82,6 +82,9 @@ final class SectionMesh {
         final float[] transform = new float[16];
         int operations, count, mode, records, faces;
         int space() { return records==0 ? vertices() : records; }
+        private final Streams streams;
+        Layer() { this(null); }
+        Layer(Streams streams) { this.streams=streams; }
         int[] words;
 
         void op(float type, float x, float y, float z) {
@@ -104,7 +107,7 @@ final class SectionMesh {
         boolean capture(int[] data, int used, int vertices, int primitive) {
             if (words != null || vertices <= 0 || vertices > 98304 || used != vertices*8
                     || primitive != 7 || data.length < used) return false;
-            words = Arrays.copyOf(data, used);
+            words = streams==null ? Arrays.copyOf(data, used) : streams.copy(data,used);
             count = vertices;
             return true;
         }
@@ -133,6 +136,9 @@ final class SectionMesh {
         }
 
         int vertices() { return count/6*4; }
-        void release() { words = null; }
+        void release() {
+            if (streams!=null) streams.recycle(words);
+            words=null;
+        }
     }
 }

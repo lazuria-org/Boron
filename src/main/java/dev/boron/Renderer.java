@@ -30,6 +30,7 @@ public final class Renderer {
     private static boolean unsupported;
 
     private static final class Scene {
+        final Streams streams = new Streams();
         final RegionBuffers buffers = new RegionBuffers();
         final Portals portals = new Portals();
         final Map<Integer, Slot> slots = new HashMap<>();
@@ -132,6 +133,7 @@ public final class Renderer {
                 +" peak="+buffers.peak+" drawn="+drawn+" culled="+hidden+" original="+original
                 +" faces="+buffers.faces+" reserved="+buffers.reserved+" queued="+queued
                 +" multi="+buffers.batch.calls+" batched="+buffers.batch.sections
+                +" streamRaw="+streams.copied+" streamNew="+streams.allocated+" streamReuse="+streams.reused
                 +" groups="+groups+" spans="+batches.spans+" listBatches="+batches.calls+" lists="+batches.commands;
         }
 
@@ -216,7 +218,7 @@ public final class Renderer {
         if (current!=null) {
             int pass = id-current.id;
             if (pass<0 || pass>1 || current.layers[pass]!=null || mode!=GL_COMPILE) current.rejected = true;
-            else current.layers[pass] = layer = new SectionMesh.Layer();
+            else current.layers[pass] = layer = new SectionMesh.Layer(scene.streams);
         }
         glNewList(id,mode);
     }
