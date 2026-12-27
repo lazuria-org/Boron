@@ -16,6 +16,9 @@ javac -proc:none --release 17 -cp "$libs/*" -d "$out/knot" "$src/StationBoot.jav
 javac -proc:none --release 8 -Xlint:-options -cp "$classic/forge.jar:$classic/mp.jar:$classic/ml.jar:$client" \
   -d "$out/probe" "$src/mod_BoronProbe.java"
 jar cf "$out/probe.jar" -C "$out/probe" .
+javac -proc:none --release 8 -Xlint:-options -cp "$classic/ml.jar:$client" \
+  -d "$out/modloader" "$src/mod_LoaderProbe.java"
+jar cf "$out/loaderprobe.jar" -C "$out/modloader" .
 java -cp "$build/classes/core:$build/classes/spi:$build/classes/launch:$deps/*" \
   lazuria.core.mapping.RemapTool --tiny "$libs/intermediary-upstream-b1.7.3-v2.jar" \
   --from clientOfficial --to intermediary --in "$out/clientOfficial.jar" --out "$out/babric.jar" --cp "$client"

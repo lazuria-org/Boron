@@ -388,7 +388,8 @@ final class Frames {
                 +100.0*(optimized-original)/original+"%");
     }
 
-    private static void standalone(Path jar,Trial a,Trial b,boolean station,boolean frozen) throws IOException {
+    private static void standalone(Path jar,Trial a,Trial b,String mode) throws IOException {
+        boolean station=mode.startsWith("--babric"), frozen=mode.endsWith("-frozen");
         Path install=station ? Path.of("mods/boron-stationapi.jar") : Path.of("agent/boron-classic.jar");
         equal(jar,b.game.resolve(install));
         var inputs=new java.util.ArrayList<>(archives(b.game));
@@ -404,6 +405,12 @@ final class Frames {
             b.require("BORON_CHUNKS net/minecraft/class_326 ","reads=3");
             if (b.log.stream().anyMatch(s -> s.startsWith("BORON_RENDER ")))
                 throw new AssertionError("Unexpected renderer replacement");
+        } else if (mode.startsWith("--modloader")) {
+            for (Trial t : List.of(a,b)) {
+                t.require("CLASSIC_MODLOADER_OK","");
+                t.require("Mod Loaded: ","mod_LoaderProbe");
+            }
+            b.require("BORON_FIXTURE ","inactive");
         } else {
             for (Trial t : List.of(a,b)) {
                 t.require("CLASSIC_FORGE_OK ","1.0.6");
@@ -439,9 +446,9 @@ final class Frames {
     }
 
     public static void main(String[] args) throws IOException {
-        if (args.length==4 && args[0].matches("--(babric|forge)(-frozen)?")) {
+        if (args.length==4 && args[0].matches("--((babric|forge)(-frozen)?|modloader-frozen)")) {
             standalone(Path.of(args[1]),Trial.open(Path.of(args[2]),"960x540"),
-                    Trial.open(Path.of(args[3]),"960x540"),args[0].startsWith("--babric"),args[0].endsWith("-frozen"));
+                    Trial.open(Path.of(args[3]),"960x540"),args[0]);
             return;
         }
         if (args.length==3 && args[0].equals("--classic")) {

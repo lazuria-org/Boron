@@ -66,6 +66,9 @@ final class Desktop {
             if (forge) {
                 Files.copy(driver.resolve("probe.jar"),game.resolve("mods/probe.jar"));
                 for (String jar : List.of("forge.jar","mp.jar","ml.jar")) cp.add(mods.resolve(jar));
+            } else if (mode.startsWith("modloader")) {
+                Files.copy(driver.resolve("loaderprobe.jar"),game.resolve("mods/loaderprobe.jar"));
+                cp.add(mods.resolve("ml.jar"));
             }
             if (candidate) {
                 Path agent=Files.createDirectory(game.resolve("agent")).resolve(classic.getFileName());
@@ -99,7 +102,8 @@ final class Desktop {
 
     public static void main(String[] args) throws Exception {
         var suite=new Desktop();
-        for (String mode : List.of("classic","classic-field","forge","forge-frozen","babric","babric-frozen"))
+        for (String mode : List.of("classic","classic-field","modloader-frozen",
+                "forge","forge-frozen","babric","babric-frozen"))
             suite.verify(mode);
     }
 }
