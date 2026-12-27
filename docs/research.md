@@ -11,8 +11,13 @@ on an observed path, measured including its overhead.
 | --- | --- | --- |
 | [Lithium](https://github.com/CaffeineMC/lithium/blob/develop/lithium-fabric-mixin-config.md), [fastutil](https://github.com/vigna/fastutil), [Agrona](https://github.com/aeron-io/agrona) | Avoid repeated object lookups. Use bounded primitive keys in front of one provider's authoritative private map. Preserve its view, mutation and iteration semantics. | Random collisions, replacements, removals, views, flat and spatial layouts. Record the actual transformed classes for each side. |
 | [Sodium](https://github.com/CaffeineMC/sodium), [MoreCulling](https://github.com/FxMorin/MoreCulling), [JOML](https://github.com/JOML-CI/JOML) | Reject an axis-aligned box using a support point per plane. Preserve the strict boundary, doubles and reversed endpoints. Only the known predicate can be replaced. | Call the original client directly in a separate test JVM. Include tilted planes, very small distances and non-finite coordinates. |
-| [ImmediatelyFast](https://github.com/RaphiMC/ImmediatelyFast), [Halite](https://www.curseforge.com/minecraft/mc-mods/halite) | Reduce submissions and reuse prepared geometry while respecting custom renderers. Aero batches its own triangles in caller order. Boron leaves the renderer and third-party draws alone. | Tower and sparse scene checks, buffer boundaries, position, UV, normal and submission order. |
+| [ImmediatelyFast](https://github.com/RaphiMC/ImmediatelyFast), [Halite](https://www.curseforge.com/minecraft/mc-mods/halite) | Reduce submissions and reuse prepared geometry while respecting custom renderers. Aero batches its own triangles in caller order. Boron keeps the game's submission order and third-party draws. | Tower and sparse scene checks, buffer boundaries, position, UV, normal and submission order. |
 | [FerriteCore](https://github.com/malte0811/FerriteCore/blob/main/summary.md), [ModernFix](https://github.com/embeddedt/ModernFix) | Share immutable data. Aero keeps one mesh and clip set, with reusable poses for equal animation phases. | Interleaved phase clocks, per-frame reset, cold and reused state. No mutable global asset registry. |
+
+[Boron terrain](terrain.md) filters a small set of buried cubes during
+section builds. The client retains its built-in terrain renderer. A trial
+that combined cloud submissions reduced draw calls and lost throughput.
+The product keeps the original cloud path.
 
 ## Rendering limits
 

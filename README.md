@@ -11,11 +11,16 @@ or dependency on Aero. The game still owns world state and rendering.
 - A known client clipping predicate uses a support vertex for each plane.
   It retains the original strict boundary and uses the original coordinate
   precision. The transform checks the method shape and its field accesses.
+- On a client with only LazuriaLoader and Boron, the stock section builder
+  can skip a known cube surrounded on all six sides by opaque neighbors.
+  Only the builder's initial lookup changes. The original renderer still
+  reads the full world for lighting and for every adjacent block.
 - Changes require the reviewed game version and matching runtime shapes.
   Other providers and renderers keep their own behavior. A pack can leave
-  both paths inactive. Check the log before crediting Boron with a gain.
+  all three paths inactive. Check the log before crediting Boron with a gain.
 
-See [evidence and limits](docs/evidence.md) and the
+See [terrain measurements and the separate GPU experiment](docs/terrain.md),
+[evidence and limits](docs/evidence.md) and
 [performance research](docs/research.md).
 
 ## Build
@@ -40,13 +45,15 @@ metadata enter the product.
 Install Worldline 3's native SDK with experiment and experiment.sh, its
 private offline runtime and the Playtest runner. Set WORLDLINE to the
 Worldline 3 checkout for live paired tests. GAME_JDK selects a Java 8
-installation. Use a private original client JAR for the visibility oracle.
+installation. Both the visibility and terrain oracles use a private
+original client JAR.
 Reports, raw rows and activation records stay under build.
 
     ./boron check
     ./boron playtest
     ./boron chamber chunks
     WL_REFERENCE_JAR=/private/client.jar ./boron chamber visibility
+    WL_REFERENCE_JAR=/private/client.jar ./boron chamber terrain
     ./boron bench chunks
     ./boron bench linear
     WL_REFERENCE_JAR=/private/client.jar ./boron bench visibility
@@ -58,8 +65,10 @@ Reports, raw rows and activation records stay under build.
 
 Compare runs the original game against the loader with Boron. Lab isolates
 the mod by running the loader in both arms. The log line BORON_READY
-confirms registration. BORON_CHUNKS and BORON_VISIBILITY identify each
-applied transformation. Headless frame timing cannot establish display FPS.
+confirms registration. BORON_CHUNKS, BORON_VISIBILITY and BORON_TERRAIN
+identify applied transformations in the game log. The terrain Chamber
+also exercises the adapter offline. Only a graphical client can measure
+section rebuilds and completed frames.
 
 ## Mod packs
 
