@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "id": "boron",
+  "version": "0.1.0",
+  "name": "Boron",
+  "description": "Locality and visibility optimizations for Beta 1.7.3 on LazuriaLoader.",
+  "environment": "*",
+  "depends": {"fabricloader": ">=0.14.0", "java": ">=8"}
+}

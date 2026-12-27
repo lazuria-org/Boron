@@ -1,0 +1,89 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export JAVA_HOME=${JAVA_HOME:-$HOME/.local/share/jdk/21}
+export PATH=$JAVA_HOME/bin:$PATH
+deps=${BORON_DEPS:-$HOME/.local/share/lazuria/boron-173}
+if [[ ${1:-} == setup ]]; then
+  src=$(realpath "${2:?built LazuriaLoader tree}")
+  files=("$src"/target/loader/dist/lazuria-loader-b1.7.3-{client,server}-0.1.0.jar
+         "$src"/local/loader-deps/asm{,-tree}-9.10.1.jar "$src/src/playtest/resources/original/hazards.tsv")
+  for file in "${files[@]}"; do test -s "$file" || { echo "Missing $file" >&2; exit 2; }; done
+  mkdir -p "$(dirname "$deps")"
+  mkdir -- "$deps"
+  cp "${files[@]}" "$deps/"
+  (cd "$deps" && sha256sum *.jar hazards.tsv > SHA256SUMS)
+  echo "$deps"
+  exit 0
+fi
+if [[ -f $deps/SHA256SUMS ]]; then (cd "$deps" && sha256sum --quiet -c SHA256SUMS); fi
+work=$(mktemp -d /dev/shm/boron.XXXXXX)
+trap 'rm -rf -- "$work"' EXIT
+mkdir -p build "$work/classes"
+compile() { javac -proc:none --release 8 -Xlint:all,-options -Werror -encoding UTF-8 "$@"; }
+find src/main/java -name '*.java' | LC_ALL=C sort >"$work/sources"
+compile -d "$work/classes" -cp "$deps/*" @"$work/sources"
+cp -R src/main/resources/. "$work/classes/"
+jar --create --date=2020-01-01T00:00:00Z --file "$work/boron.jar" -C "$work/classes" .
+install -m644 "$work/boron.jar" "build/.boron-$$.jar"
+mv -f -- "build/.boron-$$.jar" build/boron.jar
+case ${1:-build} in
+  build) echo build/boron.jar ;;
+  test|playtest|check)
+    sdk=${WORLDLINE_SDK:-$HOME/.local/share/worldline/v1}
+    if [[ $1 != playtest ]]; then
+      compile -d "$work/tests" -cp "$work/boron.jar" src/test/java/dev/boron/*.java
+      java -cp "$work/tests:$work/boron.jar" dev.boron.IndexTest
+    fi
+    if [[ $1 != test ]]; then
+      "$sdk/playtest" test
+      cmp "$work/boron.jar" build/boron.jar
+    fi
+    if [[ $1 == check ]]; then
+      "$sdk/playtest" bake driver src/playtest/probes "$work/driver.jar" "$work/boron.jar" "$sdk/probe.jar"
+      "$sdk/wl" check "$work/boron.jar" "$work/driver.jar"
+    fi ;;
+  chamber|bench|profile)
+    sdk=${WORLDLINE_SDK:-$HOME/.local/share/worldline/v1}
+    mode=$1
+    if [[ $mode == bench ]]; then mode=lab; fi
+    if [[ $2 == visibility ]]; then
+      export WL_REFERENCE_JAR=${WL_REFERENCE_JAR:-$HOME/.local/share/worldline/independent-3/inputs/artifacts/minecraft-b1.7.3-client.jar}
+    fi
+    "$sdk/experiment.sh" "$work/boron.jar" src/playtest/lab "$mode" "$2" "${3:-173}" ;;
+  mango)
+    root=${WORLDLINE:?worldline 3 location}
+    report=$PWD/build/mango-$(date -u +%Y%m%d-%H%M%S)-$$
+    mkdir "$report"
+    echo "$report"
+    unset WL_MOD WL_MOD_WITNESS
+    "$root/wl" routes mango --live --out "$report/control" >"$report/control.json"
+    WL_MOD=$work/boron.jar WL_MOD_WITNESS='BORON_READY client' \
+      "$root/wl" routes mango --live --out "$report/candidate" >"$report/candidate.json"
+    for arm in solo1 solo2 host1 host2; do
+      cmp <(grep '^ROUTE row ' "$report/control/$arm.obs" | cut -d' ' -f1-9) \
+          <(grep '^ROUTE row ' "$report/candidate/$arm.obs" | cut -d' ' -f1-9)
+    done
+    echo 'Mango transfers matched at 240 world ticks' | tee "$report/summary" ;;
+  silver)
+    report=$PWD/build/silver-$(date -u +%Y%m%d-%H%M%S)-$$
+    echo "$report"
+    bash src/playtest/silver.sh "$work/boron.jar" "$report" "$work" ;;
+  compare|lab|observe)
+    root=${WORLDLINE:?worldline 3 location}
+    side=${2:?client or server}
+    [[ $side == server || $side == client ]]
+    unset WL_COMPARE_LOADER
+    export WL_LOADER=$deps/lazuria-loader-b1.7.3-$side-0.1.0.jar WL_LOADER_HAZARDS=$deps/hazards.tsv
+    export WL_MOD_HAZARDS=$PWD/src/playtest/resources/views.tsv
+    export WL_MOD=$work/boron.jar WL_MOD_EVIDENCE=BORON_ WL_MOD_WITNESS="BORON_READY $side"
+    report=$PWD/build/$1-$side-$(date -u +%Y%m%d-%H%M%S)-$$
+    echo "$report"
+    if [[ $1 == compare ]]; then
+      "$root/wl" baseline "$side" --live "$report" "${JOBS:-2}" ${3:+"$3"}
+    else
+      export WL_COMPARE_LOADER=1
+      "$root/wl" profile "$1" "$side" --live "$report" "${3:?scenario}" "${4:-2}"
+    fi ;;
+  *) exit 2 ;;
+esac
