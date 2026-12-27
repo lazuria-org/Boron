@@ -52,7 +52,21 @@ final class Frames {
         if (byteIndex != -1) throw new AssertionError(a + " differs from " + b + " at byte " + byteIndex);
     }
 
+    // Only the stock fixtures require the detached path. Foreign providers
+    // can legitimately submit everything themselves.
+    private static void streams(Trial t) {
+        String key="BORON_RESET ";
+        long raw=t.value(key,"streamRaw");
+        long allocated=t.value(key,"streamNew");
+        long reused=t.value(key,"streamReuse");
+        if(allocated<=0 || allocated>=raw || reused<raw-allocated || reused>2*raw-allocated ||
+                t.value(key,"pending")!=0 || t.value(key,"queued")!=0)
+            throw new AssertionError("Missing stream savings or unfinished worker ownership");
+        System.out.println("Stream array bytes "+allocated+" for "+raw+" input bytes");
+    }
+
     private static void stock(Trial t) throws IOException {
+        streams(t);
         t.require("PAIRS ", "medianGainNS=");
         t.require("MEASURED arm=0 ", "p99MS=");
         t.require("MEASURED arm=1 ", "p99MS=");
@@ -146,6 +160,7 @@ final class Frames {
     }
 
     private static void travel(Path jar, Trial control, Trial candidate, String order) throws IOException {
+        streams(candidate);
         paired(control,candidate);
         equal(jar,candidate.game.resolve("mods/boron.jar"));
         for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
@@ -219,6 +234,7 @@ final class Frames {
 
     private static void live(Path jar,Path a,Path b,String order) throws IOException {
         Trial control=Trial.read(a,"1920x1080",true), candidate=Trial.read(b,"1920x1080",true);
+        streams(candidate);
         paired(control,candidate);
         equal(jar,candidate.game.resolve("mods/boron.jar"));
         for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
@@ -237,6 +253,7 @@ final class Frames {
         if (args.length==4 && args[0].equals("--field")) {
             Trial a=Trial.open(Path.of(args[2]),"960x540"), b=Trial.open(Path.of(args[3]),"960x540");
             paired(a,b);
+            streams(b);
             equal(Path.of(args[1]),b.game.resolve("mods/boron.jar"));
             for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
                 b.require("BORON_RENDER "+target+" ", "");
