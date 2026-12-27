@@ -18,8 +18,10 @@ public final class Boron implements Adapter {
         }
         String ns = client ? "clientOfficial" : "serverOfficial";
         install(context, ns, client ? "ok" : "he", "provider", new ProviderPatch());
-        if (client) install(context, ns, "dr", "visibility", new VisibilityPatch());
-        else install(context, ns, "jb", "secondary", new ProviderPatch());
+        if (client) {
+            install(context, ns, "dr", "visibility", new VisibilityPatch());
+            if (MeshPatch.stock(context.archives())) install(context, ns, "dk", "terrain", new MeshPatch());
+        } else install(context, ns, "jb", "secondary", new ProviderPatch());
         System.out.println("BORON_READY " + (client ? "client" : "server"));
     }
 
