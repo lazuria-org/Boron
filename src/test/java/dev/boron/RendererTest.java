@@ -46,6 +46,22 @@ public final class RendererTest {
         check(!mesh.build(new int[4096]), "retired job produced geometry");
     }
 
+    private static void transforms() {
+        SectionMesh.Layer layer = new SectionMesh.Layer();
+        layer.op(0,-16,112,32);
+        layer.op(0,-8,-8,-8);
+        layer.op(1,1.000001f,1.000001f,1.000001f);
+        check(!layer.standardTransform(), "partial transform reached multi-draw");
+        layer.op(0,8,8,8);
+        check(layer.standardTransform(), "ordinary section transform refused");
+        for (int i=0; i<16; i++) {
+            float previous = layer.transform[i];
+            layer.transform[i] = i>0 && i<4 ? Float.NaN : previous+1;
+            check(!layer.standardTransform(), "nonstandard transform reached multi-draw at " + i);
+            layer.transform[i] = previous;
+        }
+    }
+
     private static void ranges() {
         Ranges space = new Ranges(256);
         int[] sizes = new int[256];
@@ -125,6 +141,7 @@ public final class RendererTest {
 
     public static void main(String[] args) {
         geometry();
+        transforms();
         ranges();
         visibility();
         System.out.println("Renderer geometry, allocation and visibility checks passed");
