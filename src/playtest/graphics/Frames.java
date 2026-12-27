@@ -1,8 +1,10 @@
 import java.io.IOException;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.zip.Inflater;
 
 /** Offline evidence check, run with JDK 21 outside the game. */
 final class Frames {
@@ -169,6 +171,56 @@ final class Frames {
         for (int i=0; i<7; i++) equal(control.frame("image",i),candidate.frame("image",i));
     }
 
+    // StationAPI writes extended tags. Compare the entire decompressed record without
+    // passing it through a vanilla NBT parser that cannot represent those tags.
+    private static int record(ByteBuffer file, int slot, byte[] raw) throws IOException {
+        int location=file.getInt(slot*4);
+        if (location==0) return 0;
+        long offset=(location>>>8)*4096L;
+        int capacity=(location&255)*4096;
+        if (offset<8192 || capacity==0 || offset+capacity>file.limit())
+            throw new IOException("Invalid region location");
+        file.position((int)offset);
+        int size=file.getInt()-1;
+        if (size<=0 || size>capacity-5 || file.get()!=2)
+            throw new IOException("Invalid zlib slot");
+        Inflater z=new Inflater();
+        try {
+            z.setInput(file.array(),file.position(),size);
+            int length=z.inflate(raw);
+            if (length==0 || !z.finished() || z.getRemaining()!=0)
+                throw new IOException("Incomplete or oversized StationAPI record");
+            file.position(file.position()+size);
+            return length;
+        } catch (java.util.zip.DataFormatException e) {
+            throw new IOException(e);
+        } finally {
+            z.end();
+        }
+    }
+
+    private static void convertedRegions(Trial control, Trial candidate) throws IOException {
+        byte[] left=new byte[1<<20], right=new byte[left.length];
+        int records=0, changed=0;
+        for (int x=-1;x<=0;x++) for (int z=-1;z<=0;z++) {
+            Path region=Path.of("saves/world/region/r."+x+"."+z+".mcr");
+            ByteBuffer a=ByteBuffer.wrap(Files.readAllBytes(control.game.resolve(region)));
+            ByteBuffer b=ByteBuffer.wrap(Files.readAllBytes(candidate.game.resolve(region)));
+            if (a.limit()!=b.limit()) throw new AssertionError("Region size changed in "+region);
+            for (int i=0;i<1024;i++) {
+                int n=record(a,i,left), m=record(b,i,right);
+                if (n!=m || !java.util.Arrays.equals(left,0,n,right,0,m))
+                    throw new AssertionError("Payload mismatch in "+region+" slot "+i);
+                if (n==0) continue;
+                records++;
+                int startA=(a.getInt(i*4)>>>8)*4096+5, startB=(b.getInt(i*4)>>>8)*4096+5;
+                if (!java.util.Arrays.equals(a.array(),startA,a.position(),b.array(),startB,b.position())) changed++;
+            }
+        }
+        if (records!=784 || changed==0) throw new AssertionError("Missing conversion or compression witness");
+        System.out.println(records+" converted payloads matched, "+changed+" compressed streams changed");
+    }
+
     // A compatibility check only. A missing section hook still fails the accelerated pack test.
     private static void station(Trial control, Trial candidate) throws IOException {
         blockSequence(control,candidate);
@@ -190,6 +242,7 @@ final class Frames {
                 s.startsWith("BORON_TERRAIN ") || (s.startsWith("BORON_FIXTURE ") &&
                 !s.equals("BORON_FIXTURE inactive"))))
             throw new AssertionError("Expected the pack to own terrain rendering");
+        convertedRegions(control,candidate);
         System.out.println("StationAPI, ModLoader and Forge matched in 7 images with Boron terrain inactive");
     }
 
