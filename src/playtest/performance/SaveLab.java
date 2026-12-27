@@ -66,7 +66,7 @@ final class SaveLab {
         } finally { fast.end(); }
     }
 
-    private static boolean write(jx target,int slot,byte[] input,int mode) throws IOException {
+    static boolean write(jx target,int slot,byte[] input,int mode) throws IOException {
         int length=compress(input,mode);
         if(length<=0) return false;
         target.a(slot%32,slot/32,out,length);
@@ -131,6 +131,7 @@ final class SaveLab {
         List<Region> regions=new ArrayList<>();
         for(String arg:args) regions.add(new Region(Paths.get(arg)));
         for(Region region:regions) rejectedWrite(region,noise);
+        RecoveryLab.check(regions);
         int[] modes={0,1,2,3,4,5,6,7};
         for(int trial=-8;trial<16;trial++) for(int k=0;k<modes.length;k++)
             run(regions,trial,modes[(k+trial+modes.length)%modes.length]);

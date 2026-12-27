@@ -25,7 +25,7 @@ case ${1:-help} in
       clang -std=c11 -O3 -Wall -Wextra -Werror -fPIC -shared \
         -I"$jdk/include" -I"$jdk/include/linux" -I"${DEFLATE_INCLUDE:-/usr/include}" \
         "$src/save.c" -l:libdeflate.so.0 -o "$scratch/libboronsave.so"
-      "${compile[@]}" -cp "$server" "$src/SaveLab.java"
+      "${compile[@]}" -cp "$server" "$src/SaveLab.java" "$src/RecoveryLab.java"
       "${run[@]}" -cp "$scratch:$server" SaveLab "$@"
     fi ;;
   wire)
