@@ -82,15 +82,19 @@ final class InstallerWindow {
     }
 
     private JPanel row(String label,JTextField path,JButton action) {
-        JPanel panel=new JPanel(new BorderLayout(8,0));
+        JPanel panel=new JPanel(new GridBagLayout());
         JLabel caption=new JLabel(label);
         caption.setLabelFor(path);
         caption.setFont(font);
         caption.setPreferredSize(new Dimension(unit*5,caption.getPreferredSize().height));
         action.setPreferredSize(new Dimension(Math.max(unit*7,action.getPreferredSize().width),unit*2+4));
-        panel.add(caption,BorderLayout.WEST);
-        panel.add(path,BorderLayout.CENTER);
-        panel.add(action,BorderLayout.EAST);
+        panel.add(caption);
+        GridBagConstraints field=new GridBagConstraints();
+        field.weightx=1;
+        field.fill=GridBagConstraints.HORIZONTAL;
+        field.insets=new Insets(0,8,0,8);
+        panel.add(path,field);
+        panel.add(action);
         return panel;
     }
 
