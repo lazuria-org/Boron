@@ -13,7 +13,7 @@ JDK 21 on Linux or WSL as described in the [README](../README.md).
 | --- | --- | --- |
 | boron-lazuria.jar | One copy in LazuriaLoader's mods directory | Original loader SPI, region writer and compatible providers, visibility, reviewed client section builders |
 | boron-stationapi.jar | One copy in Babric's mods directory with StationAPI 2.0.0-alpha.6.5 | Region writer and compatible providers, client visibility. StationAPI owns terrain |
-| boron-classic.jar | Startup agent on the original Beta class path | Region writer and compatible providers, visibility, stock terrain and the reviewed Forge 1.0.6 section builder |
+| boron-classic.jar | Java 8 installer for a private JarMod, or a startup agent | Region writer and compatible providers, visibility, stock terrain and the reviewed Forge 1.0.6 section builder |
 
 `build/boron.jar` remains a byte-identical alias of the Lazuria edition.
 Avoid a second copy under another name. The StationAPI mod uses the Babric
@@ -21,7 +21,46 @@ intermediary namespace. Its metadata requires Java 17 or later. The actual
 standalone trial used Java 21 and Fabric Loader 0.19.3. Lazuria and Classic
 were tested with Java 8.
 
-### Classic launch
+### Classic without a JVM argument
+
+1. Open `boron-classic.jar` with Java 8. If the desktop opens an archive
+   viewer, use `java -jar boron-classic.jar`.
+2. Select the private Beta 1.7.3 JAR for this installation. For a modded
+   client, select the exact ModLoader, ModLoaderMP and Forge layers you
+   use, or just the client that already has them merged. Select multiple
+   files together or save a selection before browsing to another folder.
+   The installer processes the base first, followed by ModLoader,
+   ModLoaderMP and Forge, regardless of file selection order.
+3. Choose **Prepare** and a new file name such as `boron-local.jar`.
+   In a launcher that supports JarMods, install the result **last**, after
+   the selected layers. In [Prism Launcher](https://prismlauncher.org/wiki/help-pages/instance-version/),
+   open **Edit Instance → Version → Add to Minecraft.jar**. Verify the order.
+   Keep the installer and the local overlay out of `mods/`.
+4. To remove it, remove only the generated JarMod from the instance.
+   Regenerate after changing the input stack or updating Boron. An overlay
+   built against the wrong stack can override another mod's changes.
+
+For a dedicated server, select only the original server JAR. Place the
+output next to the input and run `java -jar boron-local.jar nogui` in
+the normal server directory. The output uses a manifest link to the
+original file. Keep the input at that location. Revert by launching
+the original again.
+
+The same preparation is available from a terminal. Pick the command
+matching your installation and a fresh output path.
+
+    java -jar boron-classic.jar prepare boron-local.jar client.jar
+    java -jar boron-classic.jar prepare boron-local.jar client.jar ml.jar mp.jar forge.jar
+    java -jar boron-classic.jar prepare boron-local.jar server.jar
+
+The installer reads the effective class bytes without starting the game.
+It refuses an existing destination, missing required inputs, duplicate
+layers and a nested Boron installation. It checks the version marker
+and targeted method shapes. It cannot certify unrelated mods. The
+generated file includes patched game classes and can include patched
+mod classes. Keep it private. Distribute only Boron's build artifacts.
+
+### Classic startup agent
 
 Place the JAR outside the mods directory. Add just one JVM argument,
 before the main class or `-jar`. Use a fully qualified path. For example,
@@ -42,7 +81,10 @@ the log. Dropping this JAR into ModLoader's mods directory has no effect.
 
 ### Activation
 
-`BORON_READY` identifies registration. Require `BORON_REGION`,
+For a JarMod, review the preparation output and the class list in
+`META-INF/boron.local`. Check the actual class origins at launch.
+The offline installer and the agent use the same transformations.
+For live adapters, `BORON_READY` identifies registration. Require `BORON_REGION`,
 `BORON_CHUNKS`, `BORON_VISIBILITY`, `BORON_TERRAIN` or
 `BORON_RENDER SECTION` for each optimization being claimed. Only a
 graphical run can show actual submission. The classic Forge test sees
@@ -78,7 +120,7 @@ GAME_JDK to Java 8. Use an available loopback port, 29843 by default.
     bash src/playtest/platforms/servers.sh
 
 The script prepares a 961-chunk overworld once with the original server,
-copies it to four disposable game directories and starts one host at a time.
+copies it to five disposable game directories and starts one host at a time.
 It queues list, save and stop before the first tick. A wall-clock delay
 between server readiness and saving allowed the simulations to advance
 by different amounts. Generating four new worlds from the same seed
@@ -108,6 +150,13 @@ BORON_STARTER to the private seed 777777 starter save used in the
 OS for all inputs. Run the following from the Boron checkout with JDK 21.
 
     java src/playtest/platforms/Desktop.java
+    java src/playtest/platforms/Desktop.java --local
+    java src/playtest/platforms/Desktop.java --rebuild /private/previous/boron-classic.jar
+
+The default suite uses the agent and Babric. The local suite generates an
+overlay per Classic candidate, requires class origins from that file and
+rejects agent registration. The rebuild comparison uses two stock
+agent builds with the same scene and driver.
 
 Each process gets a separate temporary game directory. The driver copies
 the same starter for both arms. The output directory printed on startup
@@ -117,7 +166,85 @@ checks the Forge version. A second test mod loads on plain ModLoader
 without Forge or ModLoaderMP. The Babric pair boots Knot directly with
 StationAPI. All three fixtures run independently of Lazuria.
 
-## Validation scope
+## Private installation and renderer validation
+
+Local tests on December 27, 2026 used Boron through 563ca24 and the
+following artifacts. The earlier matrix below has its own build identities.
+
+| Distribution | SHA-256 |
+| --- | --- |
+| Classic | `317933a4fa68b3ed642a971450d141eb7b05f6d807da090e00fb7f131f4f261e` |
+| Lazuria | `fac3f4319923e5af6c94a4807d4798c34789135b0b71b2fb4764f6084726d988` |
+| StationAPI | `1a3361232f75d15ce8691fc47befe62769e1bf7c76b73d2b6d1f3cb660cbdbdb` |
+
+- The Java 8 Swing wizard created a stock overlay in a virtual desktop.
+  The terminal fixture checked refusal of duplicate and incomplete layers,
+  nested overlays and existing outputs. It checked unchanged input hashes.
+- The Windows trial used equivalent JarMod class path ordering. It did
+  not automate a launcher installation. The stock overlay matched all
+  35 visible checkpoints and 1,200 seeded cameras. The field comparison
+  passed. The ModLoader and Forge tests matched all three images and
+  light levels 0, 15, 0. The frozen pairs matched all 784 uncompressed
+  records each. The ModLoader-only terrain path stayed inactive.
+- The original reader reopened all 961 overworld and 622 Nether chunks
+  on the control, agent and local Classic servers. The Babric pair also
+  matched 625 DIM1 chunks. The Classic server actually loaded jx and he
+  from the overlay. The no-player scenario did not load jb. We confirmed
+  its transformation by bytecode inspection only. An initial test
+  incorrectly expected a live jb load. We rechecked the logs and worlds
+  from the same five launches after separating the two checks.
+- Three SDK checks, eight Chamber runs and six Lab runs completed on the
+  packaged artifacts. The local preparation path has separate activation
+  checks because the SDK alone cannot establish which classes a launcher
+  loaded. The saves Chamber passed. The live Worldline comparisons
+  matched one client scenario (basics) and one dedicated server scenario
+  (arrow-explosion). The local logs are under `build/validation-563ca24/`.
+  Mango and Silver results below refer to the earlier build.
+
+## Terrain rebuilds
+
+On the stock compact path, Boron still takes visibility, texture and light
+from game callbacks. It defers recording a second copy of eligible triangles
+in a display list once the group hook has been observed. Until publication,
+the client can restore the list from the immutable input while a worker
+writes its own output. After upload, a separate staging buffer allows
+restoration from the compact mesh without reading the live terrain buffer
+directly. Direct readback dropped one test to 142 FPS and was discarded.
+The original order, colors, UVs and per-section transforms are preserved.
+A forced restore can still require synchronous GPU work. No such readback
+is needed on the normal compact path. The spare array budget remains
+8 MiB. Workers do not access OpenGL or world objects. Indexed and
+third-party renderers do not use deferred lists.
+
+The stock Java 8 trial used seed 777777, 960×540, an RTX 4060 and a frozen
+world. `--rebuild` runs the previous agent, the current agent twice and
+the previous agent again in fresh JVMs. Each arm discards a warm-up and
+measures five full reloads, including worker drain and GPU completion.
+Every measured reload must submit 5,408 sections and upload 3,742 layers.
+One preliminary run fell back for 81 sections. Another run exposed an
+extra control frame while draining the queue. Those timings are excluded.
+The driver now compares six exact RGBA images per process after equal
+numbers of frames, independently of the timed drain.
+
+| Median of ten reloads | Previous Classic | Current Classic |
+| --- | ---: | ---: |
+| Time | 3,267.86 ms | 1,982.05 ms |
+| New vertex array capacity | 265,290,688 bytes | 57,313,920 bytes |
+
+Time fell by 39.3% and new array capacity by 78.4%. These counters cover
+the captured streams and compact output scratch. They exclude the rest
+of the Java heap, driver allocations and GPU storage.
+
+A separate 1,600-pair draw comparison on each final build produced
+243 to 455 FPS on Classic and 244 to 381 FPS on Lazuria. Each trial
+alternated the original lists and accelerated submission in one JVM.
+The median accelerated frame took 1.97 and 2.01 ms respectively. Both
+matched the prior build at all 35 checkpoints and passed their own
+1,200-camera sweeps. Background work varied across processes. A fixed
+loader cost cannot be inferred from these averages. The independent
+reload comparison measures a different workload from steady-state FPS.
+
+## Earlier distribution matrix
 
 The 2026-12-27 local build used the following SHA-256 identities.
 

@@ -9,7 +9,11 @@ installation is required to play.
 | --- | --- | --- |
 | LazuriaLoader | `boron-lazuria.jar` | Put it in `mods/`. This is the same file as `build/boron.jar`. |
 | Babric with StationAPI 2.0.0-alpha.6.5 | `boron-stationapi.jar` | Put it in `mods/`. Tested on Java 21. StationAPI retains terrain rendering. |
-| Classic Beta class path, including the tested ModLoader and Forge client | `boron-classic.jar` | Keep it outside `mods/`. Add `-javaagent:/absolute/path/boron-classic.jar=client` or `=server` to Java 8 JVM arguments. |
+| Classic Beta class path, including the tested ModLoader and Forge client | `boron-classic.jar` | Open with Java 8. Choose your game and any installed Classic layers. Add the generated client JarMod last, or launch the generated server JAR. The startup agent also remains available. |
+
+Share only the three build artifacts. The Classic installer prepares a private
+overlay containing modified classes from the selected installation. Keep the
+overlay local and regenerate it whenever the input JARs or Boron change.
 
 See [distributions and verification](docs/distributions.md) for the exact
 loader requirements, tested combinations and activation checks.
@@ -31,8 +35,9 @@ loader requirements, tested combinations and activation checks.
 - Up to four workers build a compact surface mesh and compute visibility
   through each section. On the tested stock desktop path, Boron submits
   terrain in game order across up to six buffers per batch, with radial
-  fog. The game still produces its face stream and original display lists
-  on the client thread.
+  fog. The game supplies face data and light on the client thread.
+  [Deferred lists](docs/distributions.md#terrain-rebuilds) avoid duplicating
+  eligible geometry in display lists until the original path needs it.
 - The indexed path works on a compatible OpenGL 3.2 context. The compact
   path has additional [driver requirements](docs/renderer.md). A renderer
   supplied by another mod retains control of its custom sections.

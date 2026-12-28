@@ -1,6 +1,7 @@
 # Terrain renderer on Beta 1.7.3
 
-For the current build, see [ordered terrain batches and long frames](render-tail.md).
+For the current build, see [deferred terrain lists and measured reloads](distributions.md#terrain-rebuilds).
+The [ordered terrain batches and long frames](render-tail.md) report covers the preceding implementation.
 [Stream reuse and active-world checks](optimization.md) preceded this change.
 
 Earlier evidence for Boron 5b804a7, December 27, 2026. The
