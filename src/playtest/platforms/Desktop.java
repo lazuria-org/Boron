@@ -19,14 +19,15 @@ final class Desktop {
     private final Path java8=input("GAME_JDK").resolve("bin/java");
     private final Path java21=Path.of(System.getProperty("java.home"),"bin/java");
     private final Path root=Files.createTempDirectory("boron-clients-");
-    private final Path classic=Path.of("build/dist/boron-classic.jar").toRealPath();
+    private Path classic=Path.of("build/dist/boron-classic.jar").toRealPath();
     private final Path station=Path.of("build/dist/boron-stationapi.jar").toRealPath();
 
-    private Desktop() throws IOException { System.out.println(root); }
+    private final boolean local;
+    private Desktop(boolean local) throws IOException { this.local=local; System.out.println(root); }
 
     private Path run(String mode,boolean candidate) throws Exception {
         boolean babric=mode.startsWith("babric"), forge=mode.startsWith("forge");
-        boolean field=mode.equals("classic-field"), stock=mode.equals("classic");
+        boolean field=mode.equals("classic-field"), stock=mode.equals("classic") || mode.startsWith("reload");
         int view=stock ? 0 : field ? 2 : 3;
         Path trial=Files.createDirectory(root.resolve(mode+(candidate ? "-on" : "-off")));
         Path game=Files.createDirectory(trial.resolve(".minecraft"));
@@ -51,6 +52,7 @@ final class Desktop {
                 "-Dhttps.proxyHost=127.0.0.1","-Dhttps.proxyPort=1","-Duser.home="+trial,
                 "-Djava.library.path="+natives,"-Dorg.lwjgl.librarypath="+natives,
                 "-Dscene.view="+view,"-Dscene."+(field ? "field" : stock ? "stock" : "standalone")+"=true"));
+        if (mode.startsWith("reload")) args.addAll(List.of("-Dscene.rebuild=true","-Dscene.frozen=true"));
         if (field || mode.endsWith("-frozen")) args.add("-Dscene.frozen=true");
         if (babric) {
             Files.copy(api,game.resolve("mods").resolve(api.getFileName()));
@@ -73,7 +75,17 @@ final class Desktop {
             if (candidate) {
                 Path agent=Files.createDirectory(game.resolve("agent")).resolve(classic.getFileName());
                 Files.copy(classic,agent);
-                args.add("-javaagent:"+agent+"=client");
+                if (local) {
+                    Path jar=Files.createDirectory(game.resolve("jarmods")).resolve("boron-local.jar");
+                    var prepare=new ArrayList<>(List.of(java8.toString(),"-jar",agent.toString(),
+                            "prepare",jar.toString(),client.toString()));
+                    for (Path layer : cp) prepare.add(layer.toString());
+                    Process install=new ProcessBuilder(prepare).redirectErrorStream(true)
+                            .redirectOutput(trial.resolve("prepare").toFile()).start();
+                    if (install.waitFor()!=0) throw new IOException("Preparation failed in "+trial);
+                    args.add("-verbose:class");
+                    cp.add(0,jar);
+                } else args.add("-javaagent:"+agent+"=client");
             }
             cp.addAll(List.of(driver.resolve("boot8"),driver.resolve("clientOfficial.jar"),libs.resolve("lwjgl.jar"),
                     libs.resolve("lwjgl_util-2.9.3.jar"),libs.resolve("jinput.jar"),client));
@@ -101,9 +113,23 @@ final class Desktop {
     }
 
     public static void main(String[] args) throws Exception {
-        var suite=new Desktop();
+        if (args.length==2 && args[0].equals("--rebuild")) {
+            var suite=new Desktop(false);
+            Path before=Path.of(args[1]).toRealPath(), current=suite.classic;
+            var check=new ArrayList<>(List.of(suite.java21.toString(),"src/playtest/graphics/Frames.java","--rebuild"));
+            int i=0;
+            for (Path artifact : List.of(before,current,current,before)) {
+                suite.classic=artifact;
+                check.add(suite.run("reload"+i++,true).toString());
+            }
+            if (new ProcessBuilder(check).inheritIO().start().waitFor()!=0) throw new AssertionError("reload");
+            return;
+        }
+        if (args.length>1 || args.length==1 && !args[0].equals("--local"))
+            throw new IllegalArgumentException("Desktop.java [--local | --rebuild PREVIOUS.jar]");
+        var suite=new Desktop(args.length==1);
         for (String mode : List.of("classic","classic-field","modloader-frozen",
                 "forge","forge-frozen","babric","babric-frozen"))
-            suite.verify(mode);
+            if (!suite.local || !mode.startsWith("babric")) suite.verify(mode);
     }
 }

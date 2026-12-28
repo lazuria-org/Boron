@@ -25,6 +25,7 @@ for edition in lazuria classic stationapi; do
       grep -qx ASM-LICENSE.txt "$work/contents"
       "${GAME_JDK:?Java 8 home}/bin/java" "-javaagent:$jar=client" -version >"$work/empty" 2>&1
       grep -q 'Boron classic inactive' "$work/empty"
+      bash src/playtest/platforms/install.sh "$jar" "$work"
       ;;
     stationapi)
       reject '^dev/boron/(Boron|Classic|Terrain|Render|Mesh)'

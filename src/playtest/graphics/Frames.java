@@ -61,7 +61,8 @@ final class Frames {
         long raw=t.value(key,"streamRaw");
         long allocated=t.value(key,"streamNew");
         long reused=t.value(key,"streamReuse");
-        if(allocated<=0 || allocated>=raw || reused<raw-allocated || reused>2*raw-allocated ||
+        long scratch=t.value(key,"scratch");
+        if(allocated<=0 || allocated>=raw || reused<raw+scratch-allocated || reused>2*(raw+scratch)-allocated ||
                 t.value(key,"pending")!=0 || t.value(key,"queued")!=0)
             throw new AssertionError("Missing stream savings or unfinished worker ownership");
         System.out.println("Stream array bytes "+allocated+" for "+raw+" input bytes");
@@ -69,6 +70,9 @@ final class Frames {
 
     private static void stock(Trial t) throws IOException {
         streams(t);
+        if (t.value("STATS ","deferred")<=0 || t.value("STATS ","downloads")<=0 ||
+                t.value("STATS ","restored")>t.value("STATS ","deferred"))
+            throw new AssertionError("Missing deferred list or forced restoration");
         t.require("PAIRS ", "medianGainNS=");
         t.require("BINDINGS ","preserved=6 active=0");
         if (t.value("STATS ","mixed")<=0) throw new AssertionError("No multi-buffer run");
@@ -370,7 +374,6 @@ final class Frames {
         System.out.println(arm+" total_ns="+total+" motion_ns="+moving+" drain_ns="+drain);
         return total;
     }
-
     private static void live(Path previous,Path jar,Path a,Path b,String order) throws IOException {
         Trial control=Trial.read(a,"1920x1080",true), candidate=Trial.read(b,"1920x1080",true);
         streams(candidate);
@@ -393,14 +396,17 @@ final class Frames {
         Path install=station ? Path.of("mods/boron-stationapi.jar") : Path.of("agent/boron-classic.jar");
         equal(jar,b.game.resolve(install));
         var inputs=new java.util.ArrayList<>(archives(b.game));
+        boolean local=!station && inputs.remove(LOCAL);
         if (!inputs.remove(install) || !inputs.equals(archives(a.game)))
             throw new AssertionError("Different mods in control and candidate");
         for (Path input : inputs) equal(a.game.resolve(input),b.game.resolve(input));
         if (a.log.stream().anyMatch(s -> s.startsWith("BORON_") && !s.startsWith("BORON_TEST_")))
             throw new AssertionError("Boron active in control");
-        b.require("BORON_READY ",station ? "stationapi" : "classic client modded");
-        b.require("BORON_REGION ",station ? "net/minecraft/class_353" : "qj");
-        b.require("BORON_VISIBILITY ",station ? "net/minecraft/class_84" : "dr");
+        Trial applied=local ? prepared(b,mode.startsWith("--modloader") ? List.of("qj","dr")
+                : List.of("qj","dr","dk","n","tg","nw")) : b;
+        if (!local) b.require("BORON_READY ",station ? "stationapi" : "classic client modded");
+        applied.require("BORON_REGION ",station ? "net/minecraft/class_353" : "qj");
+        applied.require("BORON_VISIBILITY ",station ? "net/minecraft/class_84" : "dr");
         if (station) {
             b.require("BORON_CHUNKS net/minecraft/class_326 ","reads=3");
             if (b.log.stream().anyMatch(s -> s.startsWith("BORON_RENDER ")))
@@ -417,7 +423,7 @@ final class Frames {
                 t.require("Mod Loaded: ","mod_BoronProbe");
             }
             for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
-                b.require("BORON_RENDER "+target+" ","");
+                applied.require("BORON_RENDER "+target+" ","");
             if (b.value("BORON_FIXTURE ","drawn")<=0 || b.value("BORON_FIXTURE ","pending")!=0 ||
                     b.value("BORON_FIXTURE ","faces")!=0) throw new AssertionError("Unexpected Forge mesh path");
         }
@@ -434,9 +440,21 @@ final class Frames {
         if (frozen) convertedRegions(a,b);
     }
 
+    private static final Path LOCAL=Path.of("jarmods/boron-local.jar");
+
+    // An offline patch log proves what was prepared. Require the VM to load each
+    // resulting class from the actual JarMod before accepting those witnesses.
+    private static Trial prepared(Trial t,List<String> classes) throws IOException {
+        if (t.log.stream().anyMatch(line -> line.startsWith("BORON_READY ")))
+            throw new AssertionError("Startup agent in JarMod trial");
+        for (String id:classes) t.require("[Loaded "+id+" from ","/boron-local.jar]");
+        return new Trial(t.game,Files.readAllLines(t.game.getParent().resolve("prepare"),StandardCharsets.ISO_8859_1));
+    }
+
     private static void classic(Path jar,Trial t) throws IOException {
         equal(jar,t.game.resolve("agent/boron-classic.jar"));
-        t.require("BORON_READY ","classic client stock");
+        if (Files.isRegularFile(t.game.resolve(LOCAL))) t=prepared(t,List.of("qj","dr","ok","dk","n","tg","nw"));
+        else t.require("BORON_READY ","classic client stock");
         t.require("BORON_TERRAIN ","dk");
         t.require("BORON_REGION ","qj");
         t.require("BORON_CHUNKS ok ","reads=3");
@@ -445,7 +463,39 @@ final class Frames {
             t.require("BORON_RENDER "+target+" ", "");
     }
 
+    // ABBA
+    private static void rebuild(String[] args) throws IOException {
+        Trial first=null;
+        long[][] times=new long[2][10], arrays=new long[2][10];
+        int[] index={0,0};
+        for (int arm=0;arm<4;arm++) {
+            int group=arm==1 || arm==2 ? 1 : 0;
+            Trial t=Trial.open(Path.of(args[1+arm]),"960x540");
+            if (first==null) first=t;
+            t.require("BORON_READY ","classic client stock");
+            for (int i=-1;i<5;i++) {
+                String prefix="RELOAD "+i+" ";
+                equal(first.frame("shot",i+1),t.frame("shot",i+1));
+                if (t.value(prefix,"submitted")!=5408 || t.value(prefix,"uploaded")!=3742 ||
+                        t.value(prefix,"pending")!=0 || t.value(prefix,"rejected")!=0)
+                    throw new AssertionError("Different build workload");
+                if (group==1 && (t.value(prefix,"deferred")<=0 || t.value(prefix,"restored")!=0))
+                    throw new AssertionError("Expected the stock deferred path");
+                if (i<0) continue;
+                int n=index[group]++;
+                times[group][n]=t.value(prefix,"ns");
+                arrays[group][n]=t.value(prefix,"streamNew");
+            }
+        }
+        for (int group=0;group<2;group++) {
+            java.util.Arrays.sort(times[group]);
+            java.util.Arrays.sort(arrays[group]);
+            System.out.println("REBUILD arm="+group+" medianMs="+(times[group][4]+times[group][5])/2e6+
+                    " medianArrayBytes="+(arrays[group][4]+arrays[group][5])/2);
+        }
+    }
     public static void main(String[] args) throws IOException {
+        if (args.length==5 && args[0].equals("--rebuild")) { rebuild(args); return; }
         if (args.length==4 && args[0].matches("--((babric|forge)(-frozen)?|modloader-frozen)")) {
             standalone(Path.of(args[1]),Trial.open(Path.of(args[2]),"960x540"),
                     Trial.open(Path.of(args[3]),"960x540"),args[0]);
@@ -474,8 +524,10 @@ final class Frames {
                 equal(Path.of(args[1]),b.game.resolve("mods/boron.jar"));
             }
             streams(b);
-            for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
-                b.require("BORON_RENDER "+target+" ", "");
+            if (!args[0].equals("--classic-field")) {
+                for (String target : List.of("SECTION","GROUP","STREAM","WORLD"))
+                    b.require("BORON_RENDER "+target+" ", "");
+            }
             for (Trial t : List.of(a,b)) {
                 for(int x=15;x<=16;x++) for(int requests:new int[]{0,1,32}) {
                     String prefix="LIGHT x="+x+" requests="+requests+" transitions=32 samples=928 ns=";

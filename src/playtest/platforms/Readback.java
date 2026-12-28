@@ -45,6 +45,8 @@ final class Readback {
         for (String mode : new String[]{"classic","stationapi"}) {
             Map<Path,BitSet> a=world(Paths.get(args[0],mode+"-control","world"));
             Map<Path,BitSet> b=world(Paths.get(args[0],mode+"-candidate","world"));
+            if (mode.equals("classic") && !a.equals(world(Paths.get(args[0],"classic-local","world"))))
+                throw new IOException("Local installation differs from control");
             if (!a.equals(b)) throw new IOException("Region files or occupied slots differ");
         }
     }

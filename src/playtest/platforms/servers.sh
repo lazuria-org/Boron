@@ -24,7 +24,12 @@ run() (
   if [[ $side == classic ]]; then
     vm=${GAME_JDK:?Java 8 home}/bin/java
     if [[ $arm == candidate ]]; then args+=("-javaagent:$dist/boron-classic.jar=server"); fi
-    args+=(-cp "$game" net.minecraft.server.MinecraftServer)
+    if [[ $arm == local ]]; then
+      "$vm" -jar "$dist/boron-classic.jar" prepare "$home/local.jar" "$game" >prepare.log
+      args+=(-verbose:class -jar "$home/local.jar")
+    else
+      args+=(-cp "$game" net.minecraft.server.MinecraftServer)
+    fi
   else
     vm=${JAVA_HOME:?Java 21 home}/bin/java
     cp "$api" mods/
@@ -53,11 +58,22 @@ run() (
     grep "BORON_READY $side" host.log
     grep 'BORON_REGION ' host.log
     grep 'BORON_CHUNKS ' host.log
+  elif [[ $arm == local ]]; then
+    # The no-player host loads jx and he. Check the dormant jb patch in the archive separately.
+    javap -classpath "$home/local.jar" -c -p jb >jb.txt
+    grep -Fq 'dev/boron/ChunkIndex.read' jb.txt
+    for cls in jx he; do
+      grep -F "[Loaded $cls from " host.log | grep 'local.jar'
+    done
+    grep 'BORON_REGION jx' prepare.log
+    grep 'BORON_CHUNKS he' prepare.log
+    grep 'BORON_CHUNKS jb' prepare.log
   elif grep 'BORON_' host.log; then exit 1; fi
   echo "$side $arm saved"
 )
 for side in classic stationapi; do
   for arm in control candidate; do run "$side" "$arm"; done
 done
+run classic local
 javac -proc:none --release 8 -Xlint:all,-options -Werror -cp "$game" -d "$out/read" src/playtest/platforms/Readback.java
 "$GAME_JDK/bin/java" -Xmx128m -cp "$out/read:$game" Readback "$out"

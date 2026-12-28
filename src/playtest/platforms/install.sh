@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Validate the public installer with private inputs. The products of this test
+# contain patched game classes and must stay in the temporary directory.
+set -euo pipefail
+jar=$(realpath "$1")
+out=$(mktemp -d "$2/install.XXXXXXXX")
+client=$(realpath "${WL_REFERENCE_JAR:?Beta 1.7.3 client}")
+vm=${GAME_JDK:?Java 8}/bin/java
+prepare() { "$vm" -jar "$jar" prepare "$@" >"$out/log" 2>&1; }
+refuse() {
+  if prepare "$@"; then echo "Unexpected overlay for $*"; exit 1; fi
+}
+sha256sum "$client" >"$out/inputs"
+prepare "$out/stock.jar" "$client"
+jar tf "$out/stock.jar" >"$out/classes"
+for id in ok qj dr dk nw n tg; do grep -Fxq "$id.class" "$out/classes"; done
+grep -Fxq META-INF/boron.local "$out/classes"
+if grep -Ev '^(META-INF/(MANIFEST.MF|boron.local)|dev/boron/[^/]+\.class|(ok|qj|dr|dk|nw|n|tg)\.class)$' "$out/classes"; then exit 1; fi
+if grep -E 'Installer|Classic|Patch' "$out/classes"; then exit 1; fi
+sha256sum "$out/stock.jar" >>"$out/inputs"
+refuse "$out/stock.jar" "$client"
+refuse "$client" "$client"
+refuse "$out/bad.jar" "$jar"
+refuse "$out/bad.jar" "$client" "$client"
+refuse "$out/bad.jar" "$client" "$out/stock.jar"
+refuse "$out/bad.jar" "$out/stock.jar"
+if [[ -n ${CLASSIC_LIBS:-} ]]; then
+  ml=$CLASSIC_LIBS/ml.jar
+  mp=$CLASSIC_LIBS/mp.jar
+  forge=$CLASSIC_LIBS/forge.jar
+  sha256sum "$ml" "$mp" "$forge" >>"$out/inputs"
+  refuse "$out/bad.jar" "$client" "$mp"
+  refuse "$out/bad.jar" "$client" "$forge" "$ml"
+  refuse "$out/bad.jar" "$client" "$ml" "$ml"
+  prepare "$out/ml.jar" "$ml" "$client"
+  prepare "$out/forge.jar" "$forge" "$client" "$mp" "$ml"
+  if jar tf "$out/forge.jar" | grep -Fx 'ok.class'; then exit 1; fi
+fi
+test ! -e "$out/bad.jar"
+sha256sum -c --quiet "$out/inputs"
+echo "Private JarMod generated. Duplicate, nested and overwrite requests refused."

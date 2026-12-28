@@ -46,6 +46,35 @@ public final class RouteClient extends Minecraft {
         exercise();
     }
     // The driver runs the game directly and bypasses Minecraft.run's frame boundary.
+    // Force identical full recompiles, including the worker drain and first visible frame.
+    private void rebuild() throws Exception {
+        Class<?> renderer=Class.forName("dev.boron.Renderer");
+        java.lang.reflect.Method stats=renderer.getMethod("stats");
+        for (int run=-1;run<5;run++) {
+            glFinish();
+            long start=System.nanoTime();
+            worldRenderer.reload();
+            drawFrame();
+            for (int i=0;!worldRenderer.compileChunks(player,false);i++)
+                if (i>10000) throw new AssertionError("Reload did not settle");
+            int frames=0;
+            while (frames<33) {
+                frames++;
+                drawFrame();
+                if (stats.invoke(null).toString().contains(" pending=0 ")) break;
+            }
+            glFinish();
+            long elapsed=System.nanoTime()-start;
+            String state=stats.invoke(null).toString();
+            if (!state.contains(" pending=0 ") || glGetError()!=0) throw new AssertionError(state);
+            System.out.println("RELOAD "+run+" ns="+elapsed+" "+state);
+            // Keep the frame clock identical when a control needs more drain draws.
+            for (int i=frames;i<33;i++) drawFrame();
+            capture();
+        }
+        System.out.flush();
+        Runtime.getRuntime().halt(0);
+    }
     private static void beginFrame() {
         net.minecraft.util.math.Box.resetPool();
         net.minecraft.util.math.Vec3d.resetPool();
@@ -104,6 +133,7 @@ public final class RouteClient extends Minecraft {
             if (++builds>10000) throw new IllegalStateException("build did not settle");
         }
         System.out.println("BUILT "+builds);
+        if (Boolean.getBoolean("scene.rebuild")) { rebuild(); return; }
         if (Boolean.getBoolean("scene.standalone")) {
             if (!Files.isRegularFile(Paths.get(".boron-disposable"))) throw new AssertionError("fixture");
             int before=world.getBlock(0,89,5);
