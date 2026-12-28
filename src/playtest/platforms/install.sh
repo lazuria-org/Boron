@@ -12,6 +12,8 @@ refuse() {
 }
 sha256sum "$client" >"$out/inputs"
 prepare "$out/stock.jar" "$client"
+javac -proc:none --release 8 -Xlint:all,-options -Werror -cp "$jar" -d "$out" src/playtest/platforms/Discovery.java
+"$vm" -cp "$out:$jar" dev.boron.Discovery "$out" "$client" "$out/stock.jar"
 jar tf "$out/stock.jar" >"$out/classes"
 for id in ok qj dr dk nw n tg; do grep -Fxq "$id.class" "$out/classes"; done
 grep -Fxq META-INF/boron.local "$out/classes"

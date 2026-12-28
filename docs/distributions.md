@@ -25,8 +25,13 @@ were tested with Java 8.
 
 1. Open `boron-classic.jar` with Java 8. If the desktop opens an archive
    viewer, use `java -jar boron-classic.jar`.
-2. Use **Browse** or paste the path to your Beta 1.7.3 client or server
-   into **JAR**. For a client with separate ModLoader, ModLoaderMP
+2. Check **JAR**. The installer looks for a Beta 1.7.3 client in
+   `versions/b1.7.3/b1.7.3.jar`, then `bin/minecraft.jar`. It checks
+   the version inside the archive. The base directory is
+   `%APPDATA%\.minecraft` on Windows, `~/Library/Application Support/minecraft`
+   on macOS and `~/.minecraft` on Linux. Use **Browse** or paste a path
+   for a different client, a custom installation or a dedicated server.
+   For a client with separate ModLoader, ModLoaderMP
    or Forge archives, expand **Compatibility**. Each loader's **Browse**
    button accepts one or more files. The installer identifies the contents
    and fills the matching rows. **Remove** clears one row. Collapsing the
@@ -166,6 +171,16 @@ fixture uses Java 8. The Forge pair loads a real ModLoader test mod that
 checks the Forge version. A second test mod loads on plain ModLoader
 without Forge or ModLoaderMP. The Babric pair boots Knot directly with
 StationAPI. All three fixtures run independently of Lazuria.
+
+### Automatic client selection
+
+The Classic installer was exercised with disposable game directories on
+Windows 11 and Linux with Java 8. Both filled the editable field from the
+versioned and legacy paths and left it empty for a missing installation.
+The Linux fixture also rejected a server renamed to the expected client
+filename. Creating a stock overlay from the detected client left the
+original untouched and produced the same class bytes as manual selection.
+The macOS directory convention has a path test only.
 
 ## Private installation and renderer validation
 
