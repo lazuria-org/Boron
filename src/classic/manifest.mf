@@ -1,1 +1,2 @@
 Premain-Class: dev.boron.Classic
+Main-Class: dev.boron.Installer

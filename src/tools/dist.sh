@@ -27,7 +27,7 @@ compile --release 17 -cp "$cp:$mixin" -d "$work/station" src/stationapi/java/dev
 pack "$out/boron-stationapi.jar" -C "$work/station" . -C src/stationapi/resources .
 
 find "$work/classes/dev/boron" -maxdepth 1 -name '*.class' ! -name 'Boron*.class' -exec cp {} "$work/classic/dev/boron/" \;
-compile --release 8 -cp "$cp" -d "$work/classic" src/classic/java/dev/boron/Classic.java
+compile --release 8 -cp "$cp" -d "$work/classic" src/classic/java/dev/boron/*.java
 pack "$work/classic.jar" -C "$work/classic" .
 compile -cp "$asm:$commons" -d "$work/tool" src/tools/bundle/Bundle.java
 java -cp "$work/tool:$asm:$commons" Bundle "$work/bundled" "$work/classic.jar" "$asm" "$tree"
