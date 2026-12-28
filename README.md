@@ -1,9 +1,18 @@
 # Boron
 
-Boron is a Java 8 optimization mod for the original Beta 1.7.3 client and
-dedicated server on LazuriaLoader. Put one copy of `build/boron.jar` in
-the installation's mods directory. It has no settings screen, native binary
-or dependency on Aero. The game still owns the world and the block callbacks.
+Boron optimizes the original Beta 1.7.3 client and dedicated server. Use
+**one** distribution per process. Each side can run independently.
+The game owns world state and block callbacks. No Aero or Worldline
+installation is required to play.
+
+| Runtime | File under `build/dist/` | Installation |
+| --- | --- | --- |
+| LazuriaLoader | `boron-lazuria.jar` | Put it in `mods/`. This is the same file as `build/boron.jar`. |
+| Babric with StationAPI 2.0.0-alpha.6.5 | `boron-stationapi.jar` | Put it in `mods/`. Tested on Java 21. StationAPI retains terrain rendering. |
+| Classic Beta class path, including the tested ModLoader and Forge client | `boron-classic.jar` | Keep it outside `mods/`. Add `-javaagent:/absolute/path/boron-classic.jar=client` or `=server` to Java 8 JVM arguments. |
+
+See [distributions and verification](docs/distributions.md) for the exact
+loader requirements, tested combinations and activation checks.
 
 - A provider's private HashMap stays authoritative. A bounded index caches
   non-null hits by integer key on the owning thread. A mutable view or an
@@ -15,7 +24,7 @@ or dependency on Aero. The game still owns the world and the block callbacks.
 - A known client clipping predicate uses a support vertex for each plane.
   It retains the original strict boundary and uses the original coordinate
   precision. The transform checks the method shape and its field accesses.
-- On a client with only LazuriaLoader and Boron, the stock section builder
+- On a stock client with Classic or only LazuriaLoader and Boron, the section builder
   can skip a known cube surrounded on all six sides by opaque neighbors.
   Only the builder's initial lookup changes. The original renderer still
   reads the full world for lighting and for every adjacent block.
@@ -53,13 +62,17 @@ path to change the loader. No dependency is downloaded during a build.
     ./boron setup /absolute/path/to/built-loader
     ./boron build
     ./boron test
+    ./boron dist
 
 The private directory contains lazuria-loader-b1.7.3-client-0.1.0.jar,
 lazuria-loader-b1.7.3-server-0.1.0.jar, asm-9.10.1.jar,
-asm-tree-9.10.1.jar, lwjgl-2.9.3.jar, hazards.tsv and SHA256SUMS.
+asm-tree-9.10.1.jar, asm-commons-9.10.1.jar, sponge-mixin-0.17.3+mixin.0.8.7.jar,
+lwjgl-2.9.3.jar, hazards.tsv and SHA256SUMS.
 Older installations can set BORON_LWJGL to the loader's local copy of
 lwjgl-2.9.3.jar. The launcher verifies this compile-time dependency.
-Only Boron's classes and metadata enter the product.
+For an existing setup, point BORON_PLATFORM_DEPS at the loader's
+`local/loader-deps` directory for ASM Commons and Mixin. Only Classic
+bundles ASM core and tree under a private package and includes the license.
 
 ## Prepare a new world offline
 
@@ -87,6 +100,7 @@ original client JAR.
 Reports, raw rows and activation records stay under build.
 
     ./boron check
+    ./boron verify-dist
     ./boron playtest
     ./boron chamber chunks
     WL_REFERENCE_JAR=/private/client.jar SERVER_JAR=/private/server.jar ./boron chamber saves
@@ -110,9 +124,9 @@ section rebuilds and completed frames. See the [graphical test protocol](docs/re
 
 ## Mod packs
 
-Boron loads through the LazuriaLoader adapter API. It has no standalone
-ModLoader, Forge or StationAPI entry point. The following are client
-observations with the reviewed loader and disposable copies of each pack.
+The pack commands use the LazuriaLoader adapter. These earlier graphical
+results cover the reviewed loader and disposable copies of each pack.
+Standalone results are tracked [separately](docs/distributions.md).
 
 | Installation | Verified behavior |
 | --- | --- |

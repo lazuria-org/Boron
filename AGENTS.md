@@ -1,7 +1,11 @@
 # Working on Boron
 
-Keep repository artifacts in English. This is a Java 8 optimization mod for
-Beta 1.7.3 on LazuriaLoader. Use the loader SPI and its ASM dependency.
+Keep repository artifacts in English. Keep the shared Beta 1.7.3 kernels
+on Java 8. Use the Lazuria SPI and its ASM dependency in src/lazuria,
+the startup agent with private ASM in src/classic and Babric Mixins in
+src/stationapi. StationAPI owns terrain submission on that path.
+Run ./boron verify-dist and the applicable independent boots for packaging
+changes. See docs/distributions.md for the fixtures.
 Keep the original JAR, saves, packs and decompiled code outside the repository.
 No runtime dependency on Aero or on verification tools.
 
