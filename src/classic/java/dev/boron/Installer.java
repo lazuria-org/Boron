@@ -46,6 +46,21 @@ public final class Installer {
         }
     }
 
+    /** The dialog and the command line recognize the same archive markers. */
+    static File[] identifyMods(File[] files) throws IOException {
+        if (files.length>MODS.length) throw new IOException("Select up to three loader archives.");
+        try (Inputs in=new Inputs()) {
+            for (File file:files) in.add(file.getCanonicalFile());
+            if (in.layers[0]!=null) throw new IOException("Select the game JAR in the main window.");
+            File[] found=new File[MODS.length];
+            for (int i=0;i<found.length;i++) {
+                JarFile jar=in.layers[i+1];
+                if (jar!=null) found[i]=new File(jar.getName());
+            }
+            return found;
+        }
+    }
+
     private static byte[] read(JarFile jar,String key) throws IOException {
         if (jar==null) throw new IOException("Missing input "+key);
         JarEntry entry=jar.getJarEntry(key);

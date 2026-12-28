@@ -26,11 +26,12 @@ were tested with Java 8.
 1. Open `boron-classic.jar` with Java 8. If the desktop opens an archive
    viewer, use `java -jar boron-classic.jar`.
 2. Use **Browse** or paste the path to your Beta 1.7.3 client or server
-   into **Game JAR**. If the client uses separate ModLoader, ModLoaderMP
-   or Forge archives, use **Add mods** to select them together or from
-   different folders. **Remove** drops a selection from the list. Skip
-   this step for archives already merged into the game JAR. The installer
-   applies ModLoader, ModLoaderMP and Forge in that order.
+   into **Game JAR**. For a client with separate ModLoader, ModLoaderMP
+   or Forge archives, open **Compatibility**. Any **Browse** button accepts
+   one or more files. The installer identifies the contents and fills the
+   matching rows. **Remove** clears one row. **Apply** saves the selection
+   for this session. **Cancel** discards the changes. Skip this dialog
+   for the stock game or for layers already merged into the client JAR.
 3. Choose **Create JAR** and a new file name such as `boron-local.jar`.
    In a launcher that supports JarMods, install the result **last**, after
    the selected layers. In [Prism Launcher](https://prismlauncher.org/wiki/help-pages/instance-version/),
