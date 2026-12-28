@@ -17,7 +17,7 @@ final class InstallerWindow {
     private final File[] mods=new File[LOADERS.length];
     private final JTextField[] paths=new JTextField[LOADERS.length];
     private final JButton[] buttons=new JButton[LOADERS.length];
-    private final JLabel summary=new JLabel("Optional");
+    private final JLabel summary=new JLabel();
     private final Font font=game.getFont().deriveFont(Math.max(13f,game.getFont().getSize2D()));
     private final int unit=font.getSize();
     private File directory;
@@ -45,7 +45,8 @@ final class InstallerWindow {
         brand.add(new JLabel(new ImageIcon(cube(unit*4))));
         brand.add(name);
         intro.add(brand,BorderLayout.NORTH);
-        JLabel note=new JLabel("Choose a client or server JAR. Your original file stays intact.");
+        JLabel note=new JLabel("<html>Choose a client or server JAR. Your original file stays intact.<br>"
+                +"If you use ModLoader, ModLoaderMP or Forge, open <b>Compatibility</b>.</html>");
         note.setFont(font.deriveFont(unit+1f));
         intro.add(note,BorderLayout.SOUTH);
 
@@ -139,6 +140,7 @@ final class InstallerWindow {
         toggle.setFont(font.deriveFont(Font.BOLD));
         toggle.setIconTextGap(7);
         toggle.setContentAreaFilled(false);
+        toggle.setRequestFocusEnabled(false);
         toggle.setBorder(BorderFactory.createEmptyBorder(3,1,3,3));
         toggle.setToolTipText("ModLoader, ModLoaderMP and Forge");
         toggle.addActionListener(e -> {
@@ -147,20 +149,16 @@ final class InstallerWindow {
         });
         summary.setFont(font);
         summary.setForeground(new Color(0x586366));
-        JPanel header=new JPanel(new GridBagLayout());
+        refresh();
+        JPanel header=new JPanel(new BorderLayout(4,0));
         header.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         header.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override public void mouseClicked(java.awt.event.MouseEvent e) {
                 if (SwingUtilities.isLeftMouseButton(e)) toggle.doClick();
             }
         });
-        header.add(toggle);
-        GridBagConstraints line=new GridBagConstraints();
-        line.weightx=1;
-        line.fill=GridBagConstraints.HORIZONTAL;
-        line.insets=new Insets(0,8,0,10);
-        header.add(new JSeparator(),line);
-        header.add(summary);
+        header.add(toggle,BorderLayout.WEST);
+        header.add(summary,BorderLayout.CENTER);
         JPanel inputs=new JPanel(new BorderLayout(0,unit-2));
         inputs.add(row("Game JAR",game,button("Browse…",this::browse)),BorderLayout.NORTH);
         inputs.add(header,BorderLayout.CENTER);
@@ -188,7 +186,7 @@ final class InstallerWindow {
             paths[i].setToolTipText(file==null ? null : file.getAbsolutePath());
             buttons[i].setText(file==null ? "Browse…" : "Remove");
         }
-        summary.setText(selected.isEmpty() ? "Optional" : String.join(", ",selected));
+        summary.setText("("+(selected.isEmpty() ? "optional" : String.join(", ",selected))+")");
     }
 
     private void select() {
