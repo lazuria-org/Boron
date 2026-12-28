@@ -91,7 +91,10 @@ final class InstallerWindow {
         caption.setFont(font);
         int width=caption.getFontMetrics(font).stringWidth("ModLoaderMP")+5;
         caption.setPreferredSize(new Dimension(width,caption.getPreferredSize().height));
-        action.setPreferredSize(new Dimension(Math.max(unit*7,action.getPreferredSize().width),unit*2+4));
+        // The Windows theme leaves one transparent pixel above and below a button.
+        int trim="Windows".equals(UIManager.getLookAndFeel().getID()) ? 2 : 0;
+        int height=path.getPreferredSize().height+trim;
+        action.setPreferredSize(new Dimension(Math.max(unit*7,action.getPreferredSize().width),height));
         panel.add(caption);
         GridBagConstraints field=new GridBagConstraints();
         field.weightx=1;
@@ -160,7 +163,7 @@ final class InstallerWindow {
         header.add(toggle,BorderLayout.WEST);
         header.add(summary,BorderLayout.CENTER);
         JPanel inputs=new JPanel(new BorderLayout(0,unit-2));
-        inputs.add(row("Game JAR",game,button("Browse…",this::browse)),BorderLayout.NORTH);
+        inputs.add(row("JAR",game,button("Browse…",this::browse)),BorderLayout.NORTH);
         inputs.add(header,BorderLayout.CENTER);
         inputs.add(rows,BorderLayout.SOUTH);
         return inputs;

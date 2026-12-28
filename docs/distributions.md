@@ -26,7 +26,7 @@ were tested with Java 8.
 1. Open `boron-classic.jar` with Java 8. If the desktop opens an archive
    viewer, use `java -jar boron-classic.jar`.
 2. Use **Browse** or paste the path to your Beta 1.7.3 client or server
-   into **Game JAR**. For a client with separate ModLoader, ModLoaderMP
+   into **JAR**. For a client with separate ModLoader, ModLoaderMP
    or Forge archives, expand **Compatibility**. Each loader's **Browse**
    button accepts one or more files. The installer identifies the contents
    and fills the matching rows. **Remove** clears one row. Collapsing the
