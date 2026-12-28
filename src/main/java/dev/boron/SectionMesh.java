@@ -32,7 +32,7 @@ final class SectionMesh {
 
     int bytes() {
         int amount=0;
-        for (Layer layer:layers) if (layer!=null && layer.words!=null) amount+=4*layer.words.length;
+        for (Layer layer:layers) if (layer!=null && layer.words!=null) amount+=4*(layer.words.length+(layer.source==null ? 0 : layer.source.length));
         return amount;
     }
 
@@ -85,7 +85,17 @@ final class SectionMesh {
         private final Streams streams;
         Layer() { this(null); }
         Layer(Streams streams) { this.streams=streams; }
-        int[] words;
+        int[] words, source;
+        int list;
+        boolean complete;
+        RegionBuffers.Slice location;
+
+        void detach() {
+            source=words;
+            int n=Math.min(65536,vertices()*2)*4;
+            streams.scratch+=4L*n;
+            words=streams.take(n);
+        }
 
         void op(float type, float x, float y, float z) {
             transform[operations++] = type;
@@ -108,6 +118,8 @@ final class SectionMesh {
             if (words != null || vertices <= 0 || vertices > 98304 || used != vertices*8
                     || primitive != 7 || data.length < used) return false;
             words = streams==null ? Arrays.copyOf(data, used) : streams.copy(data,used);
+            // A capacity-triggered flush can have another draw before glEndList.
+            complete=data.length-used>=64;
             count = vertices;
             return true;
         }
@@ -137,7 +149,11 @@ final class SectionMesh {
 
         int vertices() { return count/6*4; }
         void release() {
-            if (streams!=null) streams.recycle(words);
+            if (source!=null) {
+                streams.recycle(source);
+                streams.recycle(words);
+                source=null;
+            } else if (streams!=null) streams.recycle(words);
             words=null;
         }
     }

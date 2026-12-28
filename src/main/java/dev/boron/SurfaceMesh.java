@@ -82,8 +82,31 @@ final class SurfaceMesh {
 
     private static final ThreadLocal<int[]> TAIL = ThreadLocal.withInitial(() -> new int[65536*4]);
 
+    // Restore the original order of triangles and every attribute the stock client draws.
+    static void expand(java.nio.IntBuffer packed,java.nio.IntBuffer out,int vertices) {
+        for (int v=0;v<vertices;v+=4) {
+            for (int k=0;k<6;k++) {
+                int corner=k<3 ? k : k==3 ? 0 : k-2;
+                int at=(v+corner)*4;
+                int tag=packed.get(at);
+                if (tag<0) {
+                    int pos=at-tag*4;
+                    out.put(packed.get(pos)).put(packed.get(pos+1)).put(packed.get(pos+2));
+                } else {
+                    for (int axis=0;axis<3;axis++) {
+                        float p=tag>=1<<30 ? ((tag>>>(10*axis))&1023)*(1f/32f)
+                                : ((tag>>>(12+5*axis))&31)+((tag>>>(3*corner+axis))&1);
+                        out.put(Float.floatToRawIntBits(p));
+                    }
+                }
+                out.put(packed.get(at+1)).put(packed.get(at+2)).put(packed.get(at+3)).put(0).put(0);
+            }
+        }
+    }
+
     static boolean build(SectionMesh.Layer layer,long[] cells) {
-        int[] in=layer.words;
+        int[] out=layer.words;
+        int[] in=layer.source==null ? out : layer.source;
         if (in == null || layer.mode!=4 || layer.count%6!=0) return false;
         int n=layer.vertices();
         // Compact one quad at a time. Four records always fit in six input vertices.
@@ -103,12 +126,12 @@ final class SurfaceMesh {
                     System.arraycopy(in,src,raw,(tail-n)*4,3);
                     tail++;
                 }
-                in[dst]=key;
-                System.arraycopy(in,src+3,in,dst+1,3);
+                out[dst]=key;
+                System.arraycopy(in,src+3,out,dst+1,3);
                 dst+=4;
             }
         }
-        System.arraycopy(raw,0,in,n*4,(tail-n)*4);
+        System.arraycopy(raw,0,out,n*4,(tail-n)*4);
         // Each following slice must also start at a multiple of four for gl_VertexID.
         layer.records=(tail+3)&~3;
         layer.faces=faces;

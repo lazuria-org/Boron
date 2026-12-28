@@ -7,9 +7,16 @@ final class Streams {
     private final int[][][] spare = new int[19][16][];
     private final int[] count = new int[19];
     int retained;
-    long copied, reused, allocated;
+    long copied, reused, allocated, scratch;
 
     int[] copy(int[] source, int n) {
+        int[] data=take(n);
+        System.arraycopy(source,0,data,0,n);
+        copied+=4L*n;
+        return data;
+    }
+
+    int[] take(int n) {
         int words=n>MAX_WORDS ? n : Integer.highestOneBit(n-1)<<1;
         int bucket=Integer.numberOfTrailingZeros(words);
         int[] data;
@@ -23,8 +30,6 @@ final class Streams {
             data=new int[words];
             allocated+=4L*words;
         }
-        System.arraycopy(source,0,data,0,n);
-        copied+=4L*n;
         return data;
     }
 

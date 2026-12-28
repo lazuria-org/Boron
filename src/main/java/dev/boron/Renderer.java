@@ -25,6 +25,10 @@ public final class Renderer {
     private static final int QUEUED_BYTES = 24*1024*1024;
     private static final ThreadLocal<int[]> QUEUE = ThreadLocal.withInitial(() -> new int[4096]);
     private static Scene scene;
+    private static DeferredLists deferred;
+    // The group hook is bound once per game classloader and survives terrain reloads.
+    private static boolean grouped;
+    private static int listId;
     private static SectionMesh current;
     private static SectionMesh.Layer layer;
     private static boolean unsupported;
@@ -51,12 +55,17 @@ public final class Renderer {
             });
             workers.allowCoreThreadTimeOut(true);
             buffers.start(stock);
+            if (stock && buffers.batch.linked()) deferred=new DeferredLists();
         }
 
         void drop(int id) {
             Slot old = slots.remove(id);
             if (old==null) return;
             old.input.retired = true;
+            if (deferred!=null) {
+                deferred.forget(id);
+                deferred.forget(id+1);
+            }
             portals.remove(old.node);
             settling = 16;
             for (int i=0; i<2; i++) {
@@ -66,10 +75,16 @@ public final class Renderer {
             }
         }
 
+        void restore(SectionMesh input) {
+            if (deferred==null) return;
+            deferred.restore(input.id);
+            deferred.restore(input.id+1);
+        }
+
         void submit(SectionMesh input) {
             int bytes = input.bytes();
-            if (inFlight==LIMIT || queued+bytes>QUEUED_BYTES) collect();
-            if (inFlight>=LIMIT || queued+bytes>QUEUED_BYTES) { declined++; return; }
+            if (inFlight>=16 || queued+bytes>QUEUED_BYTES) collect();
+            if (inFlight>=LIMIT || queued+bytes>QUEUED_BYTES) { declined++; restore(input); return; }
             queued+=bytes;
             slots.put(input.id,new Slot(input));
             submitted++;
@@ -99,6 +114,7 @@ public final class Renderer {
                         retired++;
                     } else if (input.rejected) {
                         declined++;
+                        restore(input);
                         drop(input.id);
                     } else {
                         publish(slot);
@@ -116,9 +132,11 @@ public final class Renderer {
                 RegionBuffers.Slice slice = buffers.upload(mesh,mesh.layers[i]);
                 if (slice==null) {
                     declined++;
+                    restore(mesh);
                     drop(mesh.id);
                     return;
                 }
+                mesh.layers[i].location=slice;
                 slot.slices[i] = slice;
                 passes[(mesh.id+i)&(passes.length-1)] = slot;
             }
@@ -128,18 +146,22 @@ public final class Renderer {
 
         String stats() {
             return "submitted="+submitted+" pending="+inFlight+" stale="+retired+" rejected="+declined
+                +" deferred="+(deferred==null?0:deferred.avoided)+" restored="+(deferred==null?0:deferred.restored)
+                +" downloads="+(deferred==null?0:deferred.downloads)
                 +" custom="+custom+" uploaded="+buffers.uploads+" freed="+buffers.frees
                 +" reused="+buffers.reused+" pages="+buffers.pageCount()+" live="+buffers.live
                 +" peak="+buffers.peak+" drawn="+drawn+" culled="+hidden+" original="+original
                 +" faces="+buffers.faces+" reserved="+buffers.reserved+" queued="+queued
                 +" multi="+buffers.batch.calls+" batched="+buffers.batch.sections
-                +" mixed="+buffers.batch.mixed+" streamRaw="+streams.copied+" streamNew="+streams.allocated+" streamReuse="+streams.reused
+                +" mixed="+buffers.batch.mixed+" streamRaw="+streams.copied+" streamNew="+streams.allocated
+                +" streamReuse="+streams.reused+" scratch="+streams.scratch
                 +" groups="+groups+" spans="+batches.spans+" listBatches="+batches.calls+" lists="+batches.commands;
         }
 
         void draw(IntBuffer lists) {
             if (inFlight!=0) collect();
             if (!buffers.eligible()) {
+                if (deferred!=null) deferred.restore(lists);
                 original += lists.remaining();
                 glCallLists(lists);
                 return;
@@ -154,6 +176,10 @@ public final class Renderer {
                 Slot slot = passes[id&(passes.length-1)];
                 int pass = slot==null ? -1 : id-slot.input.id;
                 if (pass<0 || pass>1 || slot.input.layers[pass]==null) {
+                    if (deferred!=null && deferred.has(id)) {
+                        batches.flush(buffers);
+                        deferred.restore(id);
+                    }
                     batches.add(buffers,id,null);
                     original++;
                 } else if (!cull || slot.node.visible) {
@@ -185,6 +211,8 @@ public final class Renderer {
         layer = null;
         current = null;
         unsupported = false;
+        if (deferred!=null) deferred.close();
+        deferred=null;
     }
 
     public static void invalidate(int id) {
@@ -215,6 +243,7 @@ public final class Renderer {
     }
 
     public static void list(int id,int mode) {
+        listId=id;
         if (current!=null) {
             int pass = id-current.id;
             if (pass<0 || pass>1 || current.layers[pass]!=null || mode!=GL_COMPILE) current.rejected = true;
@@ -248,6 +277,8 @@ public final class Renderer {
         if (layer!=null && count!=0) {
             if (first!=0 || layer.count!=count || layer.mode!=0) current.rejected = true;
             layer.mode = mode;
+            if (mode==GL_TRIANGLES && layer.complete && grouped && deferred!=null && !current.foreign && !current.rejected
+                    && deferred.defer(listId,layer)) return;
         }
         glDrawArrays(mode,first,count);
     }
@@ -262,8 +293,8 @@ public final class Renderer {
         SectionMesh mesh = current;
         current = null;
         layer = null;
-        if (mesh.foreign) { scene.custom++; return; }
-        if (mesh.rejected) { scene.declined++; return; }
+        if (mesh.foreign) { scene.restore(mesh); scene.custom++; return; }
+        if (mesh.rejected) { scene.restore(mesh); scene.declined++; return; }
         for (int i=0; i<2; i++) if (mesh.layers[i]!=null && mesh.layers[i].words==null) mesh.layers[i] = null;
         scene.submit(mesh);
     }
@@ -276,7 +307,11 @@ public final class Renderer {
     }
 
     public static void submit(IntBuffer ids) {
-        if (scene==null || current!=null) glCallLists(ids);
+        grouped=true;
+        if (scene==null || current!=null) {
+            if (deferred!=null) deferred.restore(ids);
+            glCallLists(ids);
+        }
         else scene.draw(ids);
     }
 }

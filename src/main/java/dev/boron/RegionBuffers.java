@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import org.lwjgl.BufferUtils;
+import org.lwjgl.opengl.GL31;
 import org.lwjgl.opengl.GL32;
 import static org.lwjgl.opengl.GL11.*;
 import static org.lwjgl.opengl.GL15.*;
@@ -83,6 +84,23 @@ final class RegionBuffers {
             this.page = page;
             this.first = first;
             this.layer = layer;
+        }
+
+        void read(IntBuffer into,int staging) {
+            int previous=glGetInteger(GL_ARRAY_BUFFER_BINDING);
+            int other=glGetInteger(GL31.GL_COPY_READ_BUFFER);
+            try {
+                glBindBuffer(GL31.GL_COPY_READ_BUFFER,page.slab.id);
+                glBindBuffer(GL_ARRAY_BUFFER,staging);
+                into.clear();
+                into.limit(layer.records*4);
+                GL31.glCopyBufferSubData(GL31.GL_COPY_READ_BUFFER,GL_ARRAY_BUFFER,
+                        (long)(page.offset*PAGE+first)*16,0,(long)layer.records*16);
+                glGetBufferSubData(GL_ARRAY_BUFFER,0,into);
+            } finally {
+                glBindBuffer(GL31.GL_COPY_READ_BUFFER,other);
+                glBindBuffer(GL_ARRAY_BUFFER,previous);
+            }
         }
     }
 
