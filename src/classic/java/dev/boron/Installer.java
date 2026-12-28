@@ -46,6 +46,32 @@ public final class Installer {
         }
     }
 
+    static File gameDirectory(String os,File home,String appData) {
+        if (os.startsWith("Windows")) {
+            File roaming=appData==null || appData.isEmpty() ? new File(home,"AppData/Roaming") : new File(appData);
+            return new File(roaming,".minecraft");
+        }
+        if (os.startsWith("Mac")) return new File(home,"Library/Application Support/minecraft");
+        return new File(home,".minecraft");
+    }
+
+    // Probe only known client locations. Never load game code or change the installation.
+    static File findClient(File root) {
+        for (String path:new String[]{"versions/b1.7.3/b1.7.3.jar","bin/minecraft.jar"}) {
+            File file=new File(root,path);
+            try (Inputs in=new Inputs()) {
+                if (!file.isFile()) continue;
+                in.add(file);
+                JarFile base=in.layers[0];
+                if (base!=null && base.getEntry(CLIENT)!=null && base.getEntry(SERVER)==null &&
+                        Classic.beta(new ByteArrayInputStream(read(base,CLIENT)))) return file;
+            } catch (IOException | RuntimeException invalid) {
+                // An unreadable archive or malformed class must not prevent manual selection.
+            }
+        }
+        return null;
+    }
+
     /** The dialog and the command line recognize the same archive markers. */
     static File[] identifyMods(File[] files) throws IOException {
         if (files.length>MODS.length) throw new IOException("Select up to three loader archives.");
@@ -161,7 +187,10 @@ public final class Installer {
 
     public static void main(String[] args) throws Exception {
         if (args.length==0 && !GraphicsEnvironment.isHeadless()) {
-            SwingUtilities.invokeLater(InstallerWindow::open);
+            File root=gameDirectory(System.getProperty("os.name"),new File(System.getProperty("user.home")),
+                    System.getenv("APPDATA"));
+            File client=findClient(root);
+            SwingUtilities.invokeLater(() -> InstallerWindow.open(client));
             return;
         }
         if (args.length<3 || !"prepare".equals(args[0]))

@@ -22,10 +22,12 @@ final class InstallerWindow {
     private final int unit=font.getSize();
     private File directory;
 
-    static void open() {
+    static void open(File client) {
         try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); }
         catch (Exception ignored) { /* use Swing's default */ }
-        new InstallerWindow().show();
+        InstallerWindow window=new InstallerWindow();
+        if (client!=null) window.setGame(client);
+        window.show();
     }
 
     private void show() {
@@ -116,8 +118,12 @@ final class InstallerWindow {
     private void browse() {
         JFileChooser picker=chooser("Select a Minecraft Beta 1.7.3 JAR",false);
         if (picker.showOpenDialog(frame)!=JFileChooser.APPROVE_OPTION) return;
-        directory=picker.getCurrentDirectory();
-        game.setText(picker.getSelectedFile().getAbsolutePath());
+        setGame(picker.getSelectedFile());
+    }
+
+    private void setGame(File file) {
+        directory=file.getAbsoluteFile().getParentFile();
+        game.setText(file.getAbsolutePath());
         game.setCaretPosition(game.getText().length());
     }
 
