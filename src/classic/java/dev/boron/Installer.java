@@ -1,13 +1,11 @@
 package dev.boron;
 
-import java.awt.BorderLayout;
 import java.awt.GraphicsEnvironment;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
 import java.util.jar.*;
-import javax.swing.*;
-import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.swing.SwingUtilities;
 
 /** Generate a private overlay from the effective game classes. Never load input code. */
 public final class Installer {
@@ -146,74 +144,9 @@ public final class Installer {
             throw new IOException("Unsupported class "+id+". No overlay was written.");
     }
 
-    private static void window() {
-        try { UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName()); }
-        catch (Exception ignored) { /* use Swing's default */ }
-        JFileChooser picker=new JFileChooser();
-        picker.setFileFilter(new FileNameExtensionFilter("Game and mod archives","jar","zip"));
-        picker.setMultiSelectionEnabled(true);
-        picker.setDialogTitle("Boron Classic  /  Beta 1.7.3");
-        JPanel header=new JPanel(new BorderLayout());
-        header.setBorder(BorderFactory.createEmptyBorder(6,4,14,4));
-        header.add(new JLabel("<html><h2>Build a private JarMod</h2>Select the game JAR and any installed ModLoader, ModLoaderMP and Forge archives.<br>"
-                +"Use Ctrl or Command for multiple files. You can also select a merged client or the original server.<br>"
-                +"The original files stay untouched. Share only the installer.</html>"));
-        JPanel panel=new JPanel(new BorderLayout());
-        panel.add(header,BorderLayout.NORTH);
-        panel.add(picker,BorderLayout.CENTER);
-        Set<File> added=new LinkedHashSet<>();
-        JPanel layers=new JPanel(new BorderLayout(10,0));
-        JButton add=new JButton("Add from this folder");
-        JButton clear=new JButton("Clear");
-        JLabel label=new JLabel("For files in different folders, add each selection before browsing.");
-        add.addActionListener(event -> {
-            Collections.addAll(added,picker.getSelectedFiles());
-            label.setText(added.size()+" saved. Browse for more or choose Prepare.");
-            label.setToolTipText(added.toString());
-        });
-        clear.addActionListener(event -> {
-            added.clear();
-            picker.setSelectedFiles(new File[0]);
-            label.setText("Selection cleared.");
-            label.setToolTipText(null);
-        });
-        layers.add(add,BorderLayout.WEST);
-        layers.add(label,BorderLayout.CENTER);
-        layers.add(clear,BorderLayout.EAST);
-        panel.add(layers,BorderLayout.SOUTH);
-        JFrame frame=new JFrame("Boron Classic  /  Beta 1.7.3");
-        frame.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-        picker.setApproveButtonText("Prepare…");
-        picker.addActionListener(event -> {
-            if (!JFileChooser.APPROVE_SELECTION.equals(event.getActionCommand())) { frame.dispose(); return; }
-            File[] files=picker.getSelectedFiles();
-            if (files.length==0 && picker.getSelectedFile()!=null) files=new File[]{picker.getSelectedFile()};
-            Set<File> all=new LinkedHashSet<>(added);
-            Collections.addAll(all,files);
-            if (all.isEmpty()) return;
-            JFileChooser save=new JFileChooser(picker.getCurrentDirectory());
-            save.setDialogTitle("Choose a new file for this installation");
-            save.setSelectedFile(new File(picker.getCurrentDirectory(),"boron-local.jar"));
-            if (save.showSaveDialog(frame)!=JFileChooser.APPROVE_OPTION) return;
-            try {
-                Path output=save.getSelectedFile().toPath();
-                String action=create(all.toArray(new File[0]),output);
-                JOptionPane.showMessageDialog(frame,output+"\n"+action+"\nOnly for this installation. Regenerate after a change to the base or mods.",
-                        "Boron is ready",JOptionPane.INFORMATION_MESSAGE);
-                frame.dispose();
-            } catch (Exception e) {
-                JOptionPane.showMessageDialog(frame,e.toString(),"Could not prepare Boron",JOptionPane.ERROR_MESSAGE);
-            }
-        });
-        frame.setContentPane(panel);
-        frame.pack();
-        frame.setLocationRelativeTo(null);
-        frame.setVisible(true);
-    }
-
     public static void main(String[] args) throws Exception {
         if (args.length==0 && !GraphicsEnvironment.isHeadless()) {
-            SwingUtilities.invokeLater(Installer::window);
+            SwingUtilities.invokeLater(InstallerWindow::open);
             return;
         }
         if (args.length<3 || !"prepare".equals(args[0]))
