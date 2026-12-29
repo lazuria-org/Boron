@@ -20,12 +20,22 @@ public final class Station implements IMixinConfigPlugin {
     public void preApply(String name,ClassNode type,String mixin,IMixinInfo info) {}
 
     @Override public void postApply(String name,ClassNode type,String mixin,IMixinInfo info) {
+        if (PalettePatch.ARRAY.equals(type.name) || PalettePatch.MANAGER.equals(type.name)) {
+            PalettePatch.apply(type);
+            return;
+        }
         // Work on a snapshot. A rejected shape must leave the Mixin target intact.
         ClassWriter writer=new ClassWriter(0);
         type.accept(writer);
         byte[] source=writer.toByteArray();
         byte[] changed;
         switch (type.name) {
+            case "net/minecraft/class_18":
+                changed=new SessionPatch().world(type.name,source,"net/minecraft/class_326");
+                break;
+            case "net/minecraft/class_81":
+                changed=new SessionPatch().transform(type.name,source);
+                break;
             case "net/minecraft/class_353":
                 changed=new RegionPatch("net/minecraft/class_353$class_354").transform(type.name,source);
                 break;

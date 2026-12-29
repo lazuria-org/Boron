@@ -13,7 +13,8 @@ import static org.lwjgl.opengl.GL11.*;
 public final class RouteClient extends Minecraft {
     private static final boolean LIVE=Boolean.getBoolean("scene.live");
     private static final boolean TRAVEL=LIVE || Boolean.getBoolean("scene.travel");
-    private static final int W=TRAVEL?1920:960,H=TRAVEL?1080:540;
+    private static final boolean HD=TRAVEL || (System.getProperty("scene.horizon")!=null && Boolean.getBoolean("scene.hd"));
+    private static final int W=HD?1920:960,H=HD?1080:540;
     private static final boolean PACK=Boolean.getBoolean("scene.pack");
     private RouteClient(Canvas canvas) { super(null,canvas,null,W,H,false); session=new Session("RenderTrial","-"); }
     public void handleCrash(net.minecraft.util.crash.CrashReport failed) {
@@ -98,6 +99,11 @@ public final class RouteClient extends Minecraft {
         options.advancedOpengl=false;
         options.ambientOcclusion=true;
         interactionManager=new SurvivalInteractionManager(this);
+        if (System.getProperty("scene.horizon")!=null) {
+            if (PACK || TRAVEL || !Files.isRegularFile(Paths.get(".boron-disposable"))) throw new AssertionError("fixture");
+            worldRenderer.releaseGlLists();
+            worldRenderer=new HorizonLab(this,Paths.get(System.getProperty("scene.horizon")));
+        }
         for(net.minecraft.block.Block block:net.minecraft.block.Block.BY_ID) if(block!=null&&block.id>96) System.out.println("MODBLOCK "+block.id+" "+block.getClass().getName());
         startGame("world","world",777777L);
         openScreen(null);
@@ -133,6 +139,12 @@ public final class RouteClient extends Minecraft {
             if (++builds>10000) throw new IllegalStateException("build did not settle");
         }
         System.out.println("BUILT "+builds);
+        if (worldRenderer instanceof HorizonLab) {
+            ((HorizonLab)worldRenderer).run();
+            report();
+            System.out.flush();
+            Runtime.getRuntime().halt(0);
+        }
         if (Boolean.getBoolean("scene.rebuild")) { rebuild(); return; }
         if (Boolean.getBoolean("scene.standalone")) {
             if (!Files.isRegularFile(Paths.get(".boron-disposable"))) throw new AssertionError("fixture");

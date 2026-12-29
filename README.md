@@ -3,7 +3,7 @@
 Boron optimizes the original Beta 1.7.3 client and dedicated server. Use
 **one** distribution per process. Each side can run independently.
 The game owns world state and block callbacks. No Aero or Worldline
-installation is required to play.
+installation is required to play. See the [installation and verification guide](docs/overview.md).
 
 | Runtime | File under `build/dist/` | Installation |
 | --- | --- | --- |
@@ -24,7 +24,21 @@ loader requirements, tested combinations and activation checks.
 - The stock region writer can use a faster zlib stream when the complete
   result fits in one sector. Larger results use the original compressor.
   Saving remains synchronous. The original session checks and chunk sink
-  still run on both sides.
+  still run on both sides. For a recognized region writer, Boron combines
+  the header and data of a single-sector record into one write. See
+  [autosave costs](docs/autosave.md) and [session checks and disk writes](docs/session.md).
+- On Babric, Boron [compacts four-bit sections and encodes simple
+  block states](docs/palettes.md) during StationAPI saves. The original
+  codec reads all states and writes states with properties.
+- For a recognized incremental save on supported Windows x64 systems,
+  Boron can [reuse a session handle](docs/ownership.md) for up to 48
+  provider reads plus the preceding world check on [matched saves](docs/tail.md).
+  It checks the file identity around every read and leaves
+  the game's comparison in place. Full saves keep ordinary file opens.
+- On a matching region reader, Boron fetches a [single-sector zlib
+  record](docs/sectors.md) in one file read. The [buffered inflater](docs/reads.md)
+  batches small NBT reads within each stream. Neither step caches data
+  between opens. The game still checks session ownership on every save.
 - A known client clipping predicate uses a support vertex for each plane.
   It retains the original strict boundary and uses the original coordinate
   precision. The transform checks the method shape and its field accesses.
@@ -46,7 +60,8 @@ loader requirements, tested combinations and activation checks.
   the terrain path inactive. Check the log before crediting Boron with a gain.
 
 The renderer reuses up to 8 MiB of detached vertex arrays per scene. This
-limit covers spare arrays only. Boron adds no native runtime dependency.
+limit covers spare arrays only. All editions include the Windows session
+reader. No separate installation or JVM flag is required.
 
 See [save costs and first visits](docs/saves.md),
 [the current measurements and frame analysis](docs/render-tail.md),
@@ -63,10 +78,17 @@ a built LazuriaLoader checkout. Setup copies build inputs to a new private
 BORON_DEPS directory and refuses to replace an installation. Choose a fresh
 path to change the loader. No dependency is downloaded during a build.
 
+Building the bundled x64 DLL also requires Clang, LLD with `lld-link`
+and MinGW headers. On Ubuntu these are `clang`, `lld` and
+`mingw-w64-common`. For a private installation, set `MINGW_HEADERS`
+to the directory containing `windows.h`. No Windows SDK or Windows
+machine is needed to build. Native execution is tested on Windows.
+
     export BORON_DEPS="$HOME/.local/share/lazuria/boron-173"
     ./boron setup /absolute/path/to/built-loader
     ./boron build
     ./boron test
+    export STATION_API=/path/to/StationAPI-2.0.0-alpha.6.5.jar
     ./boron dist
 
 The private directory contains lazuria-loader-b1.7.3-client-0.1.0.jar,
@@ -76,7 +98,10 @@ lwjgl-2.9.3.jar, hazards.tsv and SHA256SUMS.
 Older installations can set BORON_LWJGL to the loader's local copy of
 lwjgl-2.9.3.jar. The launcher verifies this compile-time dependency.
 For an existing setup, point BORON_PLATFORM_DEPS at the loader's
-`local/loader-deps` directory for ASM Commons and Mixin. Only Classic
+`local/loader-deps` directory for ASM Commons and Mixin. The StationAPI
+adapter compiles against the pinned DataFixerUpper 9.1.20 from STATION_API.
+An extracted `datafixerupper-9.1.20.jar` under BORON_PLATFORM_DEPS (default
+BORON_DEPS) also works. Boron never packages that dependency. Only Classic
 bundles ASM core and tree under a private package and includes the license.
 
 ## Prepare a new world offline
@@ -95,6 +120,19 @@ border and may load chunks while choosing spawn. The tool verifies the
 saved square before moving the new world into place. Generation order can
 change features. See [scope and readback](docs/saves.md) before using it.
 
+To cover a planned journey, specify a displacement in **blocks** instead.
+This example goes 80 blocks south from the spawn selected by the server.
+
+    SERVER_JAR=/private/server.jar ./boron prepare /tmp/new-route 777777 route 0 80
+
+Append a start X and Z in blocks to plan around another location. The
+tool prints the endpoints and the chunk bounds it verified. See the
+[route measurements and first-open limitations](docs/saves.md#route-coverage)
+before using a server-generated world in singleplayer.
+
+See the [terrain experiment](docs/lod.md) for CPU reduction tests and
+the private desktop comparison at 128 and 256 chunks. Shipped draw distance is unchanged.
+
 ## Verify
 
 Install Worldline 3's native SDK with experiment and experiment.sh, its
@@ -111,8 +149,15 @@ Reports, raw rows and activation records stay under build.
     WL_REFERENCE_JAR=/private/client.jar SERVER_JAR=/private/server.jar ./boron chamber saves
     WL_REFERENCE_JAR=/private/client.jar ./boron chamber visibility
     WL_REFERENCE_JAR=/private/client.jar ./boron chamber terrain
+    ./boron chamber lod 173
+    ./boron bench lod 173
+    ./boron chamber horizon
     ./boron bench chunks
     ./boron bench linear
+    ./boron bench saves
+    ./boron bench writes
+    ./boron bench reads
+    ./boron bench sectors
     WL_REFERENCE_JAR=/private/client.jar ./boron bench visibility
     WL_PROFILER=/private/meter.so ./boron profile chunks
     ./boron compare client basics
@@ -122,8 +167,10 @@ Reports, raw rows and activation records stay under build.
 
 Compare runs the original game against the loader with Boron. Lab isolates
 the mod by running the loader in both arms. The log line BORON_READY
-confirms registration. BORON_CHUNKS, BORON_REGION, BORON_VISIBILITY and BORON_TERRAIN
-identify applied transformations in the game log. The terrain Chamber
+confirms registration. BORON_CHUNKS, BORON_REGION, BORON_REGION_IO,
+BORON_REGION_READ, BORON_SECTOR, BORON_SESSION, BORON_SESSION_BATCH,
+BORON_SESSION_WORLD, BORON_VISIBILITY and BORON_TERRAIN identify applied
+transformations in the game log. The terrain Chamber
 also exercises the adapter offline. Only a graphical client can measure
 section rebuilds and completed frames. See the [graphical test protocol](docs/renderer.md#replay).
 

@@ -25,6 +25,14 @@ public final class SectorStream extends OutputStream {
     private int count;
     private boolean closed;
 
+    // Initialize the single spare before the first autosave. A concurrent
+    // writer retains exclusive ownership of any buffer it checked out.
+    static void prepare() {
+        if (SPARE.get()!=null) return;
+        Buffer next=new Buffer();
+        if (!SPARE.compareAndSet(null,next)) next.fast.end();
+    }
+
     public SectorStream(OutputStream sink) {
         this.sink = sink;
         buffer = SPARE.getAndSet(null);
@@ -38,15 +46,31 @@ public final class SectorStream extends OutputStream {
         if (!SPARE.compareAndSet(null,owned)) owned.fast.end();
     }
 
-    // Estimate byte runs at a stride coprime to the voxel column height.
-    // Dense chunks rarely fit. Skip the speculative encode when the sample
-    // predicts more runs than available bytes. Only the real size authorizes a write.
-    private boolean worthTrying() {
+    // Sample adjacent bytes at a stride coprime to the voxel column height.
+    // Short paletted chunks often fit despite more transitions than raw arrays.
+    // Zero goes straight to stock. A prediction never authorizes a write.
+    private int level() {
+        boolean compact = count <= 64 * 1024;
+        int limit = compact ? LIMIT/3 : 900;
         int changes = 0;
         for (int i=1; i<count; i+=5) {
-            if (buffer.raw[i]!=buffer.raw[i-1] && ++changes>LIMIT/5) return false;
+            if (buffer.raw[i]!=buffer.raw[i-1] && ++changes>limit) return 0;
         }
-        return true;
+        if (!compact) return 3;
+        return changes <= 1152 ? Deflater.BEST_SPEED : 4;
+    }
+
+    private int encode(int level) {
+        if (level == 0) return 0;
+        Deflater z = buffer.fast;
+        z.setLevel(level);
+        z.setInput(buffer.raw,0,count);
+        z.finish();
+        int size = z.deflate(buffer.compressed);
+        // A reused deflater may spend the first call changing parameters.
+        if (!z.finished() && size < LIMIT)
+            size += z.deflate(buffer.compressed,size,LIMIT-size);
+        return z.finished() ? size : 0;
     }
 
     private void spill() throws IOException {
@@ -86,14 +110,10 @@ public final class SectorStream extends OutputStream {
     @Override public void close() throws IOException {
         if (closed) return;
         closed = true;
-        if (buffer != null && !worthTrying()) spill();
         if (buffer != null) {
             try {
-                Deflater z = buffer.fast;
-                z.setInput(buffer.raw,0,count);
-                z.finish();
-                int length = z.deflate(buffer.compressed);
-                if (z.finished()) {
+                int length = encode(level());
+                if (length != 0) {
                     sink.write(buffer.compressed,0,length);
                     sink.close();
                     return;

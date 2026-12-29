@@ -12,7 +12,7 @@ JDK 21 on Linux or WSL as described in the [README](../README.md).
 | File | Install | What can run |
 | --- | --- | --- |
 | boron-lazuria.jar | One copy in LazuriaLoader's mods directory | Original loader SPI, region writer and compatible providers, visibility, reviewed client section builders |
-| boron-stationapi.jar | One copy in Babric's mods directory with StationAPI 2.0.0-alpha.6.5 | Region writer and compatible providers, client visibility. StationAPI owns terrain |
+| boron-stationapi.jar | One copy in Babric's mods directory with StationAPI 2.0.0-alpha.6.5 | Region writer, section serialization, compatible providers and client visibility. StationAPI owns terrain |
 | boron-classic.jar | Java 8 installer for a private JarMod, or a startup agent | Region writer and compatible providers, visibility, stock terrain and the reviewed Forge 1.0.6 section builder |
 
 `build/boron.jar` remains a byte-identical alias of the Lazuria edition.
@@ -99,6 +99,26 @@ The tested ModLoader replacement provider stays untouched. The presence
 of a stream or group hook alone cannot establish accelerated terrain.
 Never install two Boron distributions together.
 
+For region I/O, check `BORON_REGION_IO` for grouped writes,
+`BORON_REGION_READ` for buffered inflation and `BORON_SECTOR` for the
+[single-sector file reader](sectors.md). Require the actual class name
+in the game log or in the local JarMod preparation log with the class
+origin checked at launch. These markers identify the installed code.
+The per-record decisions depend on the input file and slot.
+
+For the [Windows session reader](ownership.md), look for
+`BORON_SESSION` on the storage class and `BORON_SESSION_BATCH` on the
+provider. The additional `BORON_SESSION_WORLD` marker identifies the
+[outer save](tail.md) on compatible classes. Require
+`BORON_SESSION_READ win64` in the running game before
+crediting a native read. A private Classic overlay installed with
+ModLoader skips the stock provider and session patches.
+
+On Babric, check for `BORON_PALETTE` on PackedIntegerArray and
+`BORON_STATE_WRITER` on BlockState. These identify installation of the
+two [section serialization paths](palettes.md). Each has narrower
+per-section or per-state conditions.
+
 ## Reproduce
 
 ### Worldline
@@ -124,6 +144,12 @@ archive, BABRIC_LIBS to the Babric runtime folder, JAVA_HOME to JDK 21 and
 GAME_JDK to Java 8. Use an available loopback port, 29843 by default.
 
     bash src/playtest/platforms/servers.sh
+
+The script first compares the patched array with StationAPI's own compact
+method. The Babric candidate also runs a test-only audit at shutdown.
+It compares the bytes and lifecycle of registered states and checks that
+the original codec reads each tag back to the same state. The audit lives
+outside the distributed JAR.
 
 The script prepares a 961-chunk overworld once with the original server,
 copies it to five disposable game directories and starts one host at a time.

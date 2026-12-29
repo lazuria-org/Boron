@@ -7,7 +7,11 @@
   "priority": 200,
   "mixins": [
     "Cache",
-    "Region"
+    "PackedSection",
+    "SavedSection",
+    "Region",
+    "SaveWorld",
+    "Storage"
   ],
   "client": [
     "Frustum"

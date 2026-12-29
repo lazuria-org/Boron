@@ -4,6 +4,15 @@ launch=$PWD
 cd "$(dirname "$0")"
 export JAVA_HOME=${JAVA_HOME:-$HOME/.local/share/jdk/21}
 export PATH=$JAVA_HOME/bin:$PATH
+if [[ ${1:-} == chamber && ${2:-} == horizon ]]; then
+  exec bash src/playtest/performance/lod/horizon.sh 32
+fi
+if [[ ( ${1:-} == chamber || ${1:-} == bench ) && ${2:-} == lod ]]; then
+  work=$(mktemp -d /dev/shm/boron-lod.XXXXXX)
+  trap 'rm -rf -- "$work"' EXIT
+  bash src/playtest/performance/lod/run.sh "$work" "$1" "${3:-173}"
+  exit 0
+fi
 if [[ ${1:-} == prepare ]]; then
   artifacts=${WORLDLINE_HOME:-$HOME/.local/share/worldline/independent-3}/inputs/artifacts
   server=$(realpath "${SERVER_JAR:-$artifacts/minecraft-b1.7.3-server.jar}")
@@ -44,7 +53,9 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p build "$work/classes"
 compile() { javac -proc:none --release 8 -Xlint:all,-options -Werror -encoding UTF-8 "$@"; }
 find src/main/java src/lazuria/java -name '*.java' | LC_ALL=C sort >"$work/sources"
+bash src/windows/build.sh "$work"
 compile -d "$work/classes" -cp "$lwjgl:$deps/*" @"$work/sources"
+rm -f "$work/classes/dev/boron/SessionImage.class"
 cp -R src/lazuria/resources/. "$work/classes/"
 jar --create --date=2020-01-01T00:00:00Z --file "$work/boron.jar" -C "$work/classes" .
 install -m644 "$work/boron.jar" "build/.boron-$$.jar"
@@ -61,6 +72,9 @@ case ${1:-build} in
       java -cp "$work/tests:$work/boron.jar" dev.boron.IndexTest
       java -cp "$work/tests:$work/boron.jar" dev.boron.RendererTest
       java -cp "$work/tests:$work/boron.jar" dev.boron.SectorTest
+      java -cp "$work/tests:$work/boron.jar" dev.boron.SectorInputTest
+      java -cp "$work/tests:$work/boron.jar" dev.boron.RegionReadsTest
+      java -cp "$work/tests:$work/boron.jar:$deps/*" dev.boron.SessionBatchTest
     fi
     if [[ $1 != test ]]; then
       "$sdk/playtest" test
@@ -73,16 +87,25 @@ case ${1:-build} in
   chamber|bench|profile)
     if [[ $1 == chamber && $2 == saves ]]; then
       artifacts=${WORLDLINE_HOME:-$HOME/.local/share/worldline/independent-3}/inputs/artifacts
-      compile -d "$work/tests" -cp "$work/boron.jar:$deps/*" src/test/java/dev/boron/{SectorTest,RegionPatchTest}.java
+      compile -d "$work/tests" -cp "$work/boron.jar:$deps/*" src/test/java/dev/boron/{SectorTest,SectorInputTest,RegionReadsTest,RegionPatchTest,SessionTest,SessionBatchTest}.java
+      "${GAME_JDK:-$HOME/.local/share/jdk/8}/bin/java" -cp "$work/tests:$work/boron.jar:$deps/*" dev.boron.SessionBatchTest
+      "${GAME_JDK:-$HOME/.local/share/jdk/8}/bin/java" -cp "$work/tests:$work/boron.jar" dev.boron.SectorInputTest
+      "${GAME_JDK:-$HOME/.local/share/jdk/8}/bin/java" -cp "$work/tests:$work/boron.jar" dev.boron.RegionReadsTest
       "${GAME_JDK:-$HOME/.local/share/jdk/8}/bin/java" -cp "$work/tests:$work/boron.jar:$deps/*" \
         dev.boron.RegionPatchTest "${WL_REFERENCE_JAR:-$artifacts/minecraft-b1.7.3-client.jar}" \
         "${SERVER_JAR:-$artifacts/minecraft-b1.7.3-server.jar}" "$work"
       bash src/playtest/prepare.sh "$work"
+      "${WORLDLINE_SDK:-$HOME/.local/share/worldline/v1}/experiment.sh" "$work/boron.jar" src/playtest/lab chamber saves "${3:-173}"
       exit 0
     fi
     sdk=${WORLDLINE_SDK:-$HOME/.local/share/worldline/v1}
     mode=$1
     if [[ $mode == bench ]]; then mode=lab; fi
+    if [[ $2 == writes || $2 == reads || $2 == sectors ]]; then
+      [[ $mode == lab ]] || { echo "Use bench $2 or chamber saves." >&2; exit 2; }
+      "$sdk/experiment.sh" "$work/boron.jar" "src/playtest/performance/$2" lab "$2" "${3:-173}"
+      exit 0
+    fi
     if [[ $2 == terrain && $mode != chamber ]]; then
       echo 'Use chamber terrain for face checks. Meshing time requires the graphical client.' >&2
       exit 2

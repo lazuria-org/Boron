@@ -133,8 +133,14 @@ public final class Experiment {
     }
 
     public static void main(String[] args) throws Throwable {
+        if ("saves".equals(args[2])) {
+            long seed=Long.parseLong(args[1]);
+            if ("chamber".equals(args[0])) SaveExperiment.chamber(seed);
+            else SaveExperiment.bench(seed,"candidate".equals(args[0]));
+            return;
+        }
         if ("terrain".equals(args[2]) && "chamber".equals(args[0])) {
-            // The StationAPI build only ships the two shared experiments.
+            // The StationAPI build only ships the shared experiments.
             Class.forName("TerrainOracle").getDeclaredMethod("run",long.class).invoke(null,Long.parseLong(args[1]));
             return;
         }

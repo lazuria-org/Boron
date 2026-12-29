@@ -57,7 +57,8 @@ A separate JNI cost trial used finite sorted boxes and one direct plane
 buffer per batch. With a call per box, the C implementation took 825–826
 microseconds per 16,384 boxes against 316–330 for direct Java. Outputs
 matched. This trial tested a narrower domain and a different calling
-convention from the game-oracle benchmark. No JNI code is shipped.
+convention from the game-oracle benchmark. The visibility test remains
+Java. The [Windows session reader](ownership.md) uses JNI for file I/O.
 
 Worldline Lab used two rounds per campaign, four clean and four instrumented
 launches per arm. Tick allocation is the cumulative number of bytes allocated

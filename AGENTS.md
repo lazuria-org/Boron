@@ -22,5 +22,8 @@ integration. Compare controls and candidates with the same private inputs
 outside players' installations. Publish the scope and remaining limits with
 the results. Record contract changes separately from product changes.
 
-For cross-project guides use LAZURIA_DOCS or ../lazuria-docs. Follow its
-AGENTS.md and update docs/boron/overview.md when commands or scope change.
+Keep guides under `docs/` in the same commit as the behavior they describe.
+Review each public page before setting `publish: true` in its front matter.
+LazuriaDocs collects pinned commits. Never edit generated site pages by hand.
+Builds and offline tests must work without a documentation checkout.
+Update [the user guide](docs/overview.md) when commands or scope change.

@@ -30,6 +30,11 @@ public final class Boron implements Adapter {
             return;
         }
         String ns = client ? "clientOfficial" : "serverOfficial";
+        SessionPatch session=new SessionPatch();
+        install(context, ns, client ? "fm" : "dq", "session", session::transform);
+        String provider=context.mappings().mapClass(ns, client ? "ok" : "he");
+        install(context, ns, client ? "fd" : "dj", "save",
+                (name,bytes) -> session.world(name,bytes,provider));
         install(context, ns, client ? "ok" : "he", "provider", new ProviderPatch()::transform);
         install(context, ns, client ? "qj" : "jx", "region",
             new RegionPatch(context.mappings().mapClass(ns, client ? "hz" : "fh"))::transform);

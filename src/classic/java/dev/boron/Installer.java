@@ -114,6 +114,10 @@ public final class Installer {
             Enumeration<JarEntry> entries=jar.entries();
             while (entries.hasMoreElements()) {
                 String name=entries.nextElement().getName();
+                if (name.equals("dev/boron/boron-session-x64.dll")) {
+                    entry(out,name,read(jar,name));
+                    continue;
+                }
                 if (!name.startsWith("dev/boron/") || !name.endsWith(".class")) continue;
                 String simple=name.substring("dev/boron/".length());
                 if (simple.contains("/") || simple.contains("Patch") || simple.startsWith("Classic")

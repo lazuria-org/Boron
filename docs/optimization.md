@@ -158,7 +158,8 @@ exit at three specific boundaries on a Linux temporary filesystem.
 It cannot establish durability after a power loss, an interrupted sector
 write, atomicity across files or safe replacement of a region held open
 by a game. The test does not include a production journal or file lock.
-The product has no JNI compressor or extra runtime library.
+The compressor remains Java. The bundled [Windows session reader](ownership.md)
+handles a different part of the save.
 
 ## Live server save check
 

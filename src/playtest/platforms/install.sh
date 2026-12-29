@@ -15,9 +15,10 @@ prepare "$out/stock.jar" "$client"
 javac -proc:none --release 8 -Xlint:all,-options -Werror -cp "$jar" -d "$out" src/playtest/platforms/Discovery.java
 "$vm" -cp "$out:$jar" dev.boron.Discovery "$out" "$client" "$out/stock.jar"
 jar tf "$out/stock.jar" >"$out/classes"
-for id in ok qj dr dk nw n tg; do grep -Fxq "$id.class" "$out/classes"; done
+for id in ok qj fm fd dr dk nw n tg; do grep -Fxq "$id.class" "$out/classes"; done
+grep -Fxq dev/boron/boron-session-x64.dll "$out/classes"
 grep -Fxq META-INF/boron.local "$out/classes"
-if grep -Ev '^(META-INF/(MANIFEST.MF|boron.local)|dev/boron/[^/]+\.class|(ok|qj|dr|dk|nw|n|tg)\.class)$' "$out/classes"; then exit 1; fi
+if grep -Ev '^(META-INF/(MANIFEST.MF|boron.local)|dev/boron/([^/]+\.class|boron-session-x64\.dll)|(ok|qj|fm|fd|dr|dk|nw|n|tg)\.class)$' "$out/classes"; then exit 1; fi
 if grep -E 'Installer|Classic|Patch' "$out/classes"; then exit 1; fi
 sha256sum "$out/stock.jar" >>"$out/inputs"
 refuse "$out/stock.jar" "$client"
@@ -36,7 +37,10 @@ if [[ -n ${CLASSIC_LIBS:-} ]]; then
   refuse "$out/bad.jar" "$client" "$ml" "$ml"
   prepare "$out/ml.jar" "$ml" "$client"
   prepare "$out/forge.jar" "$forge" "$client" "$mp" "$ml"
-  if jar tf "$out/forge.jar" | grep -Fx 'ok.class'; then exit 1; fi
+  for overlay in ml forge; do
+    jar tf "$out/$overlay.jar" >"$out/$overlay.classes"
+    if grep -Ex '(ok|fd|fm)\.class' "$out/$overlay.classes"; then exit 1; fi
+  done
 fi
 test ! -e "$out/bad.jar"
 sha256sum -c --quiet "$out/inputs"

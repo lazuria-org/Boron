@@ -1,5 +1,8 @@
 # Synchronous saves and new worlds
 
+The measurements and level-3 policy below describe the December 27 build.
+See [adaptive autosave compression](autosave.md) for the current policy and tests.
+
 Boron revision `301aa87`, SHA-256
 `995af856862c4b9e6059c2cc08d40da2022c5d85452730c1caab25adbeae0a1b`.
 The control for the save measurements was the previous Boron JAR
@@ -54,16 +57,16 @@ compilation, GAME_JDK for execution and SERVER_JAR or the installed
 Worldline input. No loader, Boron mod or decompiled game source is
 needed. Use only a **new vanilla overworld**. No player save is opened.
 
-The center defaults to the spawn chunk. The tool visits X then Z in
-ascending order, including one extra ring for population. The radius
-limit of 14 keeps the window within the original chunk cache. It drains
+The center defaults to the spawn chunk. Square mode accepts a radius
+of 0 through 14. Both modes visit X then Z in ascending order, including
+one extra ring for population. The tool drains
 light updates without ticking the world and requires completed population
 inside the requested area. It asks the game to serialize each chunk into
 NBT and records a digest before saving. After closing region files it
 checks the saved seed, spawn and zero clock, loads each slot directly
 from storage without generation, and compares the reserialized NBT. The
 ring is checked too. The game may also load chunks while selecting spawn.
-Only the square and ring have this per-slot readback guarantee.
+Only the planned rectangle and ring have this per-slot readback guarantee.
 
 Output is staged in a fresh sibling directory. The final move never
 requests replacement. On failure the printed staging directory can
@@ -73,6 +76,78 @@ Even spawn differed between starts with the same seed in this trial.
 A readback pass establishes preservation of what the generator produced
 on that run. It does not establish identical results for another order
 of exploration.
+
+## Route coverage
+
+Use `./boron prepare NEW_DIRECTORY SEED route DX DZ [START_X START_Z]`
+for a planned trip. All four route coordinates are in **blocks**. Omit
+the last pair to use the actual spawn. The other endpoint is the start
+plus the two signed displacements. Coordinates round down to chunks,
+including west and north of zero. This plans a rectangle around both
+endpoints, including its corners. It does not move the player.
+
+    ./boron prepare /tmp/new-route 777777 route 0 80 0 0
+
+The observed client requested chunks up to ten away along each axis.
+Adding those margins and a population ring gives X = −11 through 11
+and Z = −11 through 16 for the example, or 644 slots. Other view
+distances, loaders or travel outside that rectangle may need more.
+The budget is 4,096 slots including margins and ring. At the limit,
+`route 656 656 0 0` verified 4,096 slots at time zero in 86 seconds
+with about 1.03 GiB peak process memory in WSL. The Chamber also
+checks a crossing from X = −1 to 0, refusal to replace an existing
+world, a route over budget and an out-of-range endpoint.
+
+### StationAPI on December 28, 2026
+
+Four Windows launches used the same StationAPI 2.0.0-alpha.6.5 setup,
+JDK 21, RTX 4060, 960 × 540, seed 777777, Aero scene and Boron JAR
+(`88b492864937235d7c5b732d3ae26fc235814eab311ea2adc6a63464e41df50f`).
+These are disposable fixtures with identical starting player metadata.
+Only their region inputs differ. The control covered −14 through 13 on
+both axes. The route covered fewer slots in total but reached Z = 16.
+Each launch moved from Z = 0.5 to 80.5 and back in 180 warmup frames,
+then repeated over 960 frames. The client ticked every sixth frame.
+The instrumented crossing below is **movement including the tick**
+at warmup frame 90, excluding drawing. Counts include both passes.
+
+| Launch order | Crossing ms | Generated | Decorated | First movement ms |
+| --- | ---: | ---: | ---: | ---: |
+| Control | 610.28 | 21 | 18 | 198.55 |
+| Route | 29.24 | 0 | 0 | 197.76 |
+| Route | 29.24 | 0 | 0 | 160.38 |
+| Control | 512.77 | 22 | 19 | 273.28 |
+
+At the crossing the controls generated terrain in row 14 and populated
+row 13. Neither crossing involved a save or an ownership check. Each
+launch still made 196 checks in four autosaves. The first movement
+still read 166 or 167 slots. A separate 376.24 ms movement at frame
+624 on the second prepared run recorded no generation, decoration,
+region lookup, save, session check or increase in the GC counter. Its
+cause remains open. Do not infer a frame-time bound from the crossing.
+
+Three follow-up launches ran four, five and four laps on independent
+copies of the prepared fixture. All 14,820 movements together recorded
+zero generation and decoration, 61 saves and 2,989 checks. Excluding
+the first movement of each pass and movements with a save, the slowest
+movement took 48.50 ms. The slowest movement with a save took 238.43 ms,
+including 118.61 ms in session checks. Only the last launch collected
+thread stacks during long movements. It sampled decompression and
+StationAPI chunk processing on entry and file opens in the session
+check during saves. These samples cannot attribute the earlier outlier.
+
+**First open matters.** The original server creates a world without a
+singleplayer history. Direct conversion in this StationAPI setup logged
+an empty NBT list exception while loading an entity, both with and without
+Boron, even though the scene completed. A separate pilot with a distant
+spawn also failed to place the test actor. Neither is a clean control.
+Opening a fresh copy with the original client, saving it and then
+opening that copy in StationAPI completed without that exception and
+with zero generation and decoration during movement. This tested one
+world. Do not transplant metadata or region files into player saves.
+
+The local summaries are in `build/chunks-2812/`. The private game,
+world copies and diagnostic agent stay outside the repository.
 
 ## Measurements on December 27, 2026
 

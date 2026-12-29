@@ -59,6 +59,7 @@ final class ProviderPatch implements Opcodes {
         if (reads == 0) return null;
         allocation.desc = INDEX;
         constructor.owner = INDEX;
+        SessionPatch.scope(node);
         ClassWriter writer = new ClassWriter(0);
         node.accept(writer);
         System.out.println("BORON_CHUNKS " + name + " reads=" + reads);

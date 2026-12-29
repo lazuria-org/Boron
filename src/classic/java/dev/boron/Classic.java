@@ -16,6 +16,11 @@ public final class Classic implements ClassFileTransformer {
     private final Map<String,Patch> patches = new HashMap<>();
 
     Classic(boolean client, boolean modded, boolean graphics) {
+        if (!modded) {
+            SessionPatch session=new SessionPatch();
+            patches.put(client ? "fm" : "dq",session::transform);
+            patches.put(client ? "fd" : "dj",(name,bytes) -> session.world(name,bytes,client ? "ok" : "he"));
+        }
         patches.put(client ? "qj" : "jx",new RegionPatch(client ? "hz" : "fh")::transform);
         patches.put(client ? "ok" : "he",new ProviderPatch()::transform);
         if (!client) {

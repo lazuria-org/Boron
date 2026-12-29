@@ -46,10 +46,20 @@ The product keeps the original cloud path.
   stack. No protocol or packet batching change passed a Beta comparison.
 - [Highway](https://github.com/google/highway) illustrates portable SIMD.
   A native implementation needs a substantial measured gain including JNI,
-  copying and synchronization, on the supported machines. No native library
-  is loaded into the game by Boron.
+  copying and synchronization, on the supported machines. The
+  [Windows session reader](ownership.md) is the first shipped case.
 
 ## Server experiments
+
+For a future distance test, record the fraction of the requested view
+available during flight, the time to first coverage and peak memory.
+[Calcite](https://github.com/ellipog/calcite) reports these for a modern
+server at distance 32. Its [pregeneration guide](https://github.com/ellipog/calcite/blob/main/docs/pregen.md)
+also measures the impact of background work on a joining player.
+Keep simulation distance, full-detail distance and the distant visual
+radius separate in any Beta comparison. A view of previously visited
+terrain at reduced detail would require its own client renderer and
+cache invalidation tests. The section writer adds neither.
 
 See the [frame and tick investigation](frame-and-tail.md) for data.
 

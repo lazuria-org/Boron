@@ -9,6 +9,16 @@ api=$(realpath "${STATION_API:?StationAPI jar}")
 printf '%s  %s\n' 033a127e4a25a60b038f15369c89305a3d53752242a1cff11ae964954e79ba4d "$game" | sha256sum --quiet -c -
 out=$(mktemp -d "${TMPDIR:-/tmp}/boron-servers.XXXXXXXX")
 echo "$out"
+deps=${BORON_DEPS:-$HOME/.local/share/lazuria/boron-173}
+mkdir "$out/palette"
+unzip -p "$api" 'META-INF/jars/station-flattening-*.jar' >"$out/flatten.jar"
+unzip -p "$api" 'META-INF/jars/fastutil-*.jar' >"$out/fastutil.jar"
+palette="$out/palette:$out/flatten.jar:$out/fastutil.jar:$deps/asm-9.10.1.jar:$deps/asm-tree-9.10.1.jar:$libs/*:$dist/boron-stationapi.jar"
+javac -proc:none --release 17 -Xlint:all,-options -Werror -cp "$palette" -d "$out/palette" src/playtest/platforms/PaletteTest.java
+java -cp "$palette" dev.boron.PaletteTest ${BORON_PALETTE_CAPTURE:+"$BORON_PALETTE_CAPTURE"}
+javac -proc:none --release 17 -Xlint:all,-options -Werror -d "$out/audit" src/playtest/platforms/StateAudit.java
+printf 'Premain-Class: StateAudit\n' >"$out/manifest"
+jar cfm "$out/audit.jar" "$out/manifest" -C "$out/audit" .
 # The seed alone leaves the starting region dependent on spawn selection.
 # Generate once with the original server and give all arms the same bytes.
 ./boron prepare "$out/starter" 777777 14
@@ -33,7 +43,10 @@ run() (
   else
     vm=${JAVA_HOME:?Java 21 home}/bin/java
     cp "$api" mods/
-    if [[ $arm == candidate ]]; then cp "$dist/boron-stationapi.jar" mods/; fi
+    if [[ $arm == candidate ]]; then
+      cp "$dist/boron-stationapi.jar" mods/
+      args+=("-javaagent:$out/audit.jar")
+    fi
     args+=(-Dfabric.gameVersion=b1.7.3 -cp "$libs/*:$game" net.fabricmc.loader.impl.launch.knot.KnotServer)
   fi
   mkfifo console
@@ -57,7 +70,18 @@ run() (
   if [[ $arm == candidate ]]; then
     grep "BORON_READY $side" host.log
     grep 'BORON_REGION ' host.log
+    grep 'BORON_REGION_IO ' host.log
+    grep 'BORON_REGION_READ ' host.log
+    grep 'BORON_SECTOR ' host.log
+    grep 'BORON_SESSION ' host.log
+    grep 'BORON_SESSION_BATCH ' host.log
+    grep 'BORON_SESSION_WORLD ' host.log
     grep 'BORON_CHUNKS ' host.log
+    if [[ $side == stationapi ]]; then
+      grep 'BORON_PALETTE ' host.log
+      grep 'BORON_STATE_WRITER ' host.log
+      grep 'StationAPI verified state tags ' host.log
+    fi
   elif [[ $arm == local ]]; then
     # The no-player host loads jx and he. Check the dormant jb patch in the archive separately.
     javap -classpath "$home/local.jar" -c -p jb >jb.txt
@@ -66,6 +90,13 @@ run() (
       grep -F "[Loaded $cls from " host.log | grep 'local.jar'
     done
     grep 'BORON_REGION jx' prepare.log
+    grep 'BORON_REGION_IO jx' prepare.log
+    grep 'BORON_REGION_READ jx' prepare.log
+    grep 'BORON_SECTOR jx' prepare.log
+    grep 'BORON_SESSION dq' prepare.log
+    grep 'BORON_SESSION_WORLD dj' prepare.log
+    grep 'BORON_SESSION_BATCH he' prepare.log
+    grep 'BORON_SESSION_BATCH jb' prepare.log
     grep 'BORON_CHUNKS he' prepare.log
     grep 'BORON_CHUNKS jb' prepare.log
   elif grep 'BORON_' host.log; then exit 1; fi
