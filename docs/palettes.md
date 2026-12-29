@@ -138,6 +138,47 @@ expected shorts.
   The original StationAPI client also reopened a copy of B's last save
   without Boron and completed another lap.
 
+## Following the two stalls outside saves
+
+The two older 103.06 and 118.13 ms frames have no recording from the
+time of the event. Their counters exclude the observed save path. They
+cannot distinguish a driver stall from a scheduling delay.
+
+On 2026-12-29 we repeated the same Windows StationAPI fixture at
+960 by 540 with Aero, Java 21.0.13, three active processors, Serial GC,
+180 warmup frames and 960 recorded frames per lap. The rebuilt StationAPI
+artifact matched the prior one byte for byte. The first two processes
+ran seven and ten laps. Their worst frames took 72.94 and 76.83 ms.
+Both occurred at frame 60 of the first lap. Their main movement phases
+took 67.47 and 71.59 ms, with at least 9.18 and 8.75 ms overlapping
+GC pauses respectively.
+
+A third process ran six laps under concurrent system load. Across all
+23 laps, 22,080 measured frames had a median of 6.02 ms and p99 of
+23.19 ms. Only lap one, frame 70 of the third run exceeded 100 ms.
+The slow frame took 159.91 ms. Its movement phase took 0.023 ms,
+the Aero callback 61.68 ms and display update 47.61 ms. The chunk
+probe reported no work and the GC count was zero. JFR sampled the main
+thread in an Aero buffer upload around 14 ms into the frame, the test
+driver's glFinish at 76 ms and a buffer swap at 138 ms. These instants
+are consistent with waiting on graphics. They cannot assign the entire
+interval to one API or establish a fault in Aero. The test inserts
+glFinish and therefore does not measure normal presentation unchanged.
+No serializer change follows from this sample.
+
+To repeat, start a profile recording in the desktop JVM, then use
+`jcmd PID JFR.dump filename=/private/run.jfr` while it is still alive.
+The test driver can halt before an exit dump completes. With JDK 21 run
+
+    java src/playtest/performance/FrameWaits.java /private/trial/.minecraft 6 /private/run.jfr
+
+Use the lap count for the same process. The report checks every row and
+counts frames across all laps. It reports samples and guaranteed overlap
+only within the recording window, allowing for the UTC clock's millisecond
+resolution. The three windows contained 2,736, 4,845 and 5,405 complete
+frames. An unattributed interval means no covered wait event was identified.
+An unrecorded interval cannot rule out a wait.
+
 ## Regression checks
 
 `./boron check`, `./boron chamber saves` and `./boron verify-dist`
