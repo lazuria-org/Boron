@@ -3,7 +3,7 @@ package dev.boron;
 import java.util.Arrays;
 import java.util.Random;
 
-/** A viewer may only learn about terrain from geometry submitted in its own session. */
+/** Only observed geometry may appear. The persisted map belongs to one local save. */
 public final class HorizonTest {
     private static void check(boolean yes,String message) {
         if (!yes) throw new AssertionError(message);
@@ -110,7 +110,51 @@ public final class HorizonTest {
         check(count==m.used,"missing or duplicated work");
     }
 
-    public static void main(String[] args) {
+    private static void restart() throws Exception {
+        java.nio.file.Path dir=java.nio.file.Files.createTempDirectory("boron-history");
+        java.nio.file.Path file=dir.resolve("map");
+        try {
+            HorizonCache cache=new HorizonCache(file,777777L,0);
+            HorizonMap map=new HorizonMap();
+            int[] words=new int[16];
+            for (int i=0;i<words.length;i++) words[i]=0xcab00000|i+1;
+            for (int x:new int[]{-256,-1,0,127,255}) {
+                map.publish(x,0,-1,words);
+                map.retire(x,0,-1);
+            }
+            map.begin(0,0,-1);
+            cache.write(map);
+            HorizonMap copy=cache.read();
+            check(copy.pending()==4,"unexpected restored regions");
+            for (int x:new int[]{-256,-1,127,255}) {
+                HorizonMap.Region region=copy.region(x>>3,-1);
+                int cell=56+(x&7);
+                check(region.known==(1L<<cell),"lost cell");
+                check(region.data[2+HorizonMap.NEAR+cell]==words[15],"peak");
+                for (int i=0;i<16;i++) check(region.data[2+cell*16+i]==words[i],"sample");
+            }
+            check(new HorizonCache(file,1,0).read().pending()==0,"seed leak");
+            check(new HorizonCache(file,777777L,-1).read().pending()==0,"dimension leak");
+            byte[] bytes=java.nio.file.Files.readAllBytes(file);
+            for(int size:new int[]{0,1,15,bytes.length-1,bytes.length+1}) {
+                java.nio.file.Files.write(file,Arrays.copyOf(bytes,size));
+                check(cache.read().pending()==0,"partial or trailing cache");
+            }
+            bytes[bytes.length/2]^=1;
+            java.nio.file.Files.write(file,bytes);
+            check(cache.read().pending()==0,"corrupt surface accepted");
+            cache.write(copy);
+            check(cache.read().pending()==4,"could not replace corrupt cache");
+            cache.write(new HorizonMap());
+            check(cache.read().pending()==0,"old cells resurrected");
+        } finally {
+            java.nio.file.Files.deleteIfExists(file);
+            java.nio.file.Files.delete(dir);
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
+        restart();
         capture();
         observed();
         capacity();
