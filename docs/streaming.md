@@ -150,3 +150,33 @@ extended views. The initial 960 by 540 near submission test won 973
 of 1,200 pairs for the agent and 1,011 for the JarMod, with median
 savings of 1.50 ms and 1.60 ms. This times the close renderer with no
 retired columns. It cannot measure the cost of a full distant view.
+
+## Worldline controls
+
+The Lazuria JAR under test had SHA-256
+`24f9d7aff463ab28eb64833a5461ae7a71c02e69249e3c5244bf8e318e0cf46d`.
+With loader `920cb8f2`, the original game comparison matched for
+`client basics` and `server arrow-explosion`. The separate Worldline
+Lab runs kept the loader on both sides, alternating control and Boron
+in two rounds. Four trace comparisons per scenario passed, covering
+both profiled and ordinary runs. These probes run without the desktop
+terrain path. They do not validate distant rendering.
+
+| Scenario | Mean instructions without / with Boron | Mean peak RSS in KiB without / with Boron | Median ordinary run in seconds without / with Boron |
+| --- | ---: | ---: | ---: |
+| Client basics | 67.58 / 63.31 billion | 386,841 / 360,016 | 13.92 / 17.36 |
+| Server arrow-explosion | 206.14 / 186.42 billion | 428,230 / 413,893 | 141.71 / 37.53 |
+
+Each mean uses four profiled runs per arm. The instruction counters
+ran throughout. The profiler reported one lost sample on one control
+in each scenario. The host was under load and Worldline queued launches
+for CPU pressure. Even the four ordinary server controls ranged from
+44 to 254 seconds. The timings cannot establish a speedup. Keep these
+tests separate from the rotating-camera timings and the StationAPI
+[wait investigation](palettes.md#following-the-two-stalls-outside-saves).
+
+The pack replay also ran on `f4df56f1` using a separate clean build of
+the loader and the same Boron artifact. The two loader builds passed
+607 and 612 loader tests respectively. Both matched the prepared Mango
+and Silver controls. The desktop and Lab numbers above apply to the
+first revision only.

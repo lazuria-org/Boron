@@ -432,8 +432,9 @@ shutdown. Each launch owns a fresh world. Neither case certifies connected
 multiplayer, every mod interaction or the displayed image. Preserve private
 pack inputs outside the repositories.
 
-On December 29, 2026, Java 8 and LazuriaLoader `920cb8f2` passed both
-tests with the prepared packs. Mango matched all 12 routes at 240 ticks
+On December 29, 2026, we tested the same Boron JAR with Java 8 and
+two revisions of LazuriaLoader, `920cb8f2` and `f4df56f1`. Both passed
+the two pack suites. Mango matched all 12 routes at 240 ticks
 and the first observed transfer tick in both solo and both hosted pairs.
 The routes cover a chest and an IndustrialCraft macerator from six sides.
 Matching includes the original machine's rejection of unsuitable inputs.

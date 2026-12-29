@@ -215,10 +215,10 @@ and the list/save/stop lifecycle in ABBA order. These jobs use the loopback
 ports 28973 and 28974 and must run once per pack at a time.
 
 On 2026-12-29 the prepared Mango Volume 3 and mixed Silver fixtures
-passed on Java 8 with LazuriaLoader `920cb8f2` and the Worldline
+passed on Java 8 with LazuriaLoader `920cb8f2` and `f4df56f1` and the Worldline
 route runner from `5e50607`. Both runners request the raw host console
 so the automated checks can read the original mod messages. Normal
 interactive startup is unchanged. Mango matched all 12 deliveries and
-first observed ticks in each of four paired runs. Silver matched both
-controls in four host starts. These results apply to the prepared
+first observed ticks in each of four paired runs per revision. Silver
+matched both controls in four host starts per revision. These results apply to the prepared
 inputs. No guest joined the pack hosts.
