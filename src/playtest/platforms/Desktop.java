@@ -28,7 +28,8 @@ final class Desktop {
     private Path run(String mode,boolean candidate) throws Exception {
         boolean babric=mode.startsWith("babric"), forge=mode.startsWith("forge");
         boolean field=mode.equals("classic-field"), stock=mode.equals("classic") || mode.startsWith("reload");
-        int view=stock ? 0 : field ? 2 : 3;
+        boolean stream=mode.equals("stream");
+        int view=stock || stream ? 0 : field ? 2 : 3;
         Path trial=Files.createDirectory(root.resolve(mode+(candidate ? "-on" : "-off")));
         Path game=Files.createDirectory(trial.resolve(".minecraft"));
         Files.createFile(game.resolve(".boron-disposable"));
@@ -51,7 +52,7 @@ final class Desktop {
                 "-Dfabric.gameVersion=b1.7.3","-Dhttp.proxyHost=127.0.0.1","-Dhttp.proxyPort=1",
                 "-Dhttps.proxyHost=127.0.0.1","-Dhttps.proxyPort=1","-Duser.home="+trial,
                 "-Djava.library.path="+natives,"-Dorg.lwjgl.librarypath="+natives,
-                "-Dscene.view="+view,"-Dscene."+(field ? "field" : stock ? "stock" : "standalone")+"=true"));
+                "-Dscene.view="+view,"-Dscene."+(stream ? "stream" : field ? "field" : stock ? "stock" : "standalone")+"=true"));
         if (mode.startsWith("reload")) args.addAll(List.of("-Dscene.rebuild=true","-Dscene.frozen=true"));
         if (field || mode.endsWith("-frozen")) args.add("-Dscene.frozen=true");
         if (babric) {
@@ -113,6 +114,21 @@ final class Desktop {
     }
 
     public static void main(String[] args) throws Exception {
+        if (args.length==1 && args[0].equals("--stream")) {
+            for (boolean overlay:new boolean[]{false,true}) {
+                var suite=new Desktop(overlay);
+                Path dir=suite.run("stream",true);
+                var lines=Files.readAllLines(dir.resolve("stdout"));
+                for (String line:lines) if (line.startsWith("STREAM_")) System.out.println(line);
+                if (!lines.contains("LIVESCENE passed") || lines.stream().noneMatch(line ->
+                        line.startsWith("BORON_FIXTURE submitted=") && line.contains("disabled=false")))
+                    throw new AssertionError("No live terrain witness in "+dir);
+                if (overlay) lines=Files.readAllLines(dir.resolve("prepare"));
+                if (!lines.contains("BORON_SCENE CLIENT net/minecraft/client/Minecraft"))
+                    throw new AssertionError("Missing world hook in "+dir);
+            }
+            return;
+        }
         if (args.length==2 && args[0].equals("--rebuild")) {
             var suite=new Desktop(false);
             Path before=Path.of(args[1]).toRealPath(), current=suite.classic;
@@ -126,7 +142,7 @@ final class Desktop {
             return;
         }
         if (args.length>1 || args.length==1 && !args[0].equals("--local"))
-            throw new IllegalArgumentException("Desktop.java [--local | --rebuild PREVIOUS.jar]");
+            throw new IllegalArgumentException("Desktop.java [--local | --stream | --rebuild PREVIOUS.jar]");
         var suite=new Desktop(args.length==1);
         for (String mode : List.of("classic","classic-field","modloader-frozen",
                 "forge","forge-frozen","babric","babric-frozen"))

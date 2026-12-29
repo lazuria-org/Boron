@@ -13,7 +13,8 @@ import static org.lwjgl.opengl.GL11.*;
 public final class RouteClient extends Minecraft {
     private static final boolean LIVE=Boolean.getBoolean("scene.live");
     private static final boolean TRAVEL=LIVE || Boolean.getBoolean("scene.travel");
-    private static final boolean HD=TRAVEL || (System.getProperty("scene.horizon")!=null && Boolean.getBoolean("scene.hd"));
+    private static final boolean STREAM=Boolean.getBoolean("scene.stream");
+    private static final boolean HD=TRAVEL || STREAM || (System.getProperty("scene.horizon")!=null && Boolean.getBoolean("scene.hd"));
     private static final int W=HD?1920:960,H=HD?1080:540;
     private static final boolean PACK=Boolean.getBoolean("scene.pack");
     private RouteClient(Canvas canvas) { super(null,canvas,null,W,H,false); session=new Session("RenderTrial","-"); }
@@ -98,11 +99,22 @@ public final class RouteClient extends Minecraft {
         options.fancyGraphics=true;
         options.advancedOpengl=false;
         options.ambientOcclusion=true;
+        if (STREAM && System.getProperty("scene.guest")!=null) {
+            if (PACK || TRAVEL || !Files.isRegularFile(Paths.get(".boron-disposable"))) throw new AssertionError("fixture");
+            new StreamTrial(this).guest(Integer.getInteger("scene.guest"));
+            report();
+            System.out.flush();
+            Runtime.getRuntime().halt(0);
+        }
         interactionManager=new SurvivalInteractionManager(this);
         if (System.getProperty("scene.horizon")!=null) {
             if (PACK || TRAVEL || !Files.isRegularFile(Paths.get(".boron-disposable"))) throw new AssertionError("fixture");
             worldRenderer.releaseGlLists();
             worldRenderer=new HorizonLab(this,Paths.get(System.getProperty("scene.horizon")));
+        } else if (!STREAM && !TRAVEL && !PACK && !Boolean.getBoolean("scene.field")
+                && !Boolean.getBoolean("scene.standalone") && !Boolean.getBoolean("scene.rebuild")) {
+            worldRenderer.releaseGlLists();
+            worldRenderer=new StreamTrial.Reference(this);
         }
         for(net.minecraft.block.Block block:net.minecraft.block.Block.BY_ID) if(block!=null&&block.id>96) System.out.println("MODBLOCK "+block.id+" "+block.getClass().getName());
         startGame("world","world",777777L);
@@ -139,6 +151,13 @@ public final class RouteClient extends Minecraft {
             if (++builds>10000) throw new IllegalStateException("build did not settle");
         }
         System.out.println("BUILT "+builds);
+        if (STREAM) {
+            if (PACK || TRAVEL || !Files.isRegularFile(Paths.get(".boron-disposable"))) throw new AssertionError("fixture");
+            new StreamTrial(this).run();
+            report();
+            System.out.flush();
+            Runtime.getRuntime().halt(0);
+        }
         if (worldRenderer instanceof HorizonLab) {
             ((HorizonLab)worldRenderer).run();
             report();
@@ -487,6 +506,7 @@ public final class RouteClient extends Minecraft {
             System.out.println("MEASURED arm="+arm+" fps="+(1e9*count/elapsed)+" medianMS="+ns[count/2]/1e6+" p99MS="+ns[(int)Math.ceil(.99*count)-1]/1e6);
         }
         System.out.println("STATS "+renderer.getMethod("stats").invoke(null));
+        ((StreamTrial.Reference)worldRenderer).bind(f,scene);
         int n=0;
         for(int yaw:new int[]{0,65,109,-137,180,-70,15,25,35,45,55,95,125,155,165,-10,-30,-60,-90,-120,-160,230,260,295}){
             player.lastPitch=player.pitch= n<6?20:n<12?55:n<18?0:78;
@@ -527,6 +547,9 @@ public final class RouteClient extends Minecraft {
         ByteBuffer after=org.lwjgl.BufferUtils.createByteBuffer(W*H*4);
         Random random=new Random(1703);
         double[] heights={92.62,57.625,67.325,129.031,80.125,105,45.9,63.1};
+        StreamTrial.Reference reference=(StreamTrial.Reference)worldRenderer;
+        ByteBuffer close=org.lwjgl.BufferUtils.createByteBuffer(W*H*4);
+        int extended=0;
         boolean hud=options.hideGui;
         options.hideGui=true;
         for (int i=0; i<1200; i++) {
@@ -540,16 +563,26 @@ public final class RouteClient extends Minecraft {
                 if (j>10000) throw new IllegalStateException("sweep build did not settle");
             }
             for (int j=0; j<16; j++) drawFrame();
-            sample(field,null,before);
-            sample(field,scene,actual);
-            sample(field,null,after);
-            field.set(null,scene);
-            if (!before.equals(after)) throw new AssertionError("Unstable sweep control "+i);
-            if (!actual.equals(before)) throw new AssertionError("Terrain differs at sweep "+i
-                    +" position "+player.x+" "+player.y+" "+player.z+" angles "+player.yaw+" "+player.pitch);
+            for (int arm=0;arm<2;arm++) {
+                reference.include(arm==1);
+                sample(field,null,before);
+                sample(field,scene,actual);
+                sample(field,null,after);
+                field.set(null,scene);
+                if (!before.equals(after)) throw new AssertionError("Unstable sweep control "+i+" arm "+arm);
+                if (!actual.equals(before)) throw new AssertionError("Terrain differs at sweep "+i+" arm "+arm
+                        +" position "+player.x+" "+player.y+" "+player.z+" angles "+player.yaw+" "+player.pitch);
+                if (arm==0) {
+                    close.clear();
+                    close.put(actual.duplicate()).flip();
+                }
+                else if (!close.equals(actual)) extended++;
+            }
         }
         options.hideGui=hud;
         System.out.println("SWEEP seed=1703 matched=1200");
+        if (extended==0) throw new AssertionError("No distant geometry in sweep");
+        System.out.println("COMPOSITE seed=1703 matched=1200 changed="+extended);
     }
 
     private void sample(java.lang.reflect.Field field, Object scene, ByteBuffer frame) throws Exception {

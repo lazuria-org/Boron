@@ -28,7 +28,7 @@ for edition in lazuria classic stationapi; do
       bash src/playtest/platforms/install.sh "$jar" "$work"
       ;;
     stationapi)
-      reject '^dev/boron/(Boron|Classic|Terrain|Render|Mesh)'
+      reject '^dev/boron/(Boron|Classic|Terrain|Render|Mesh|Horizon)'
       grep -qx fabric.mod.json "$work/contents"
       ;;
   esac

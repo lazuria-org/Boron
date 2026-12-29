@@ -80,6 +80,7 @@ final class Frames {
         t.require("MEASURED arm=1 ", "p99MS=");
         t.require("RESET ", "inactive");
         t.require("SWEEP seed=1703 ", "matched=1200");
+        t.require("COMPOSITE seed=1703 ", "matched=1200");
         if (t.log.stream().noneMatch(s -> s.matches("MOVED .*reused=[1-9]\\d* .*drawn=[1-9]\\d* culled=[1-9]\\d* .*")))
             throw new AssertionError("No evidence of reuse, indexed drawing and occlusion");
         long calls = t.value("STATS ", "multi");
