@@ -287,12 +287,15 @@ final class StreamTrial {
         failed=field(draw.getClass(),"failed");
         if (compare("start")!=0) throw new AssertionError("Fresh scene leaked history");
         long[] times=new long[360];
+        long[] startUtc=new long[times.length], ticks=new long[times.length],
+                submission=new long[times.length], sentBytes=new long[times.length];
         long initial=client.world.getTime();
         int worst=-1;
         long slow=0,logic=0,submit=0,wait=0,uploads=0;
         Field bytes=field(draw.getClass(),"bytes");
         for (int i=0;i<times.length;i++) {
             long before=bytes.getLong(draw);
+            startUtc[i]=System.currentTimeMillis();
             long start=System.nanoTime();
             double z=.5+128.*(i+1)/times.length;
             pose(z);
@@ -307,16 +310,23 @@ final class StreamTrial {
             long sent=System.nanoTime();
             glFinish();
             times[i]=System.nanoTime()-start;
+            ticks[i]=ready-start;
+            submission[i]=sent-ready;
+            sentBytes[i]=bytes.getLong(draw)-before;
             if (times[i]>slow) {
                 worst=i;
                 slow=times[i];
                 logic=ready-start;
                 submit=sent-ready;
                 wait=start+slow-sent;
-                uploads=bytes.getLong(draw)-before;
+                uploads=sentBytes[i];
             }
         }
         System.out.println("STREAM_SLOW frame="+worst+" logic="+logic+" submit="+submit+" wait="+wait+" uploaded="+uploads);
+        // Buffer observations until the trip is over, including when stdout is redirected.
+        for (int i=0;i<times.length;i++)
+            System.out.println("STREAM_FRAME "+i+" "+startUtc[i]+" "+ticks[i]+" "+submission[i]
+                    +" "+(times[i]-ticks[i]-submission[i])+" "+sentBytes[i]);
         settle();
         Arrays.sort(times);
         System.out.println("STREAM_TRIP frames="+times.length+" ticks="+(client.world.getTime()-initial)

@@ -11,6 +11,10 @@ out=$(realpath -m "${1:?new private driver directory}")
 mkdir -- "$out"
 mkdir "$out/boot" "$out/guest"
 compile=(javac -proc:none --release 8 -Xlint:-options -encoding UTF-8)
+"${compile[@]}" -cp "$deps/asm-9.10.1.jar:$deps/asm-tree-9.10.1.jar" \
+  -d "$out/frontier" "$src/Frontier.java"
+printf 'Premain-Class: Frontier\n' >"$out/frontier.mf"
+jar cfm "$out/frontier.jar" "$out/frontier.mf" -C "$out/frontier" .
 "${compile[@]}" -cp "$build/classes/launch:$deps/fabric-loader-0.19.3.jar" \
   -d "$out/boot" "$src/RouteBoot.java"
 "${compile[@]}" -cp "$named:$deps/lwjgl-2.9.3.jar" -d "$out/guest" "$src/RouteClient.java" "$src/FieldLab.java" "$src/HorizonLab.java" "$src/StreamTrial.java"

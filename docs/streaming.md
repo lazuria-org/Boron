@@ -127,6 +127,44 @@ stationary replay matched all three control image checksums on both
 the legacy and current LWJGL paths. The legacy path exercises typed
 vertex pointers when a deferred list returns to the game.
 
+## Separating generation from rendering
+
+The private desktop build also emits `frontier.jar`. For a Lazuria
+stream trip, add `-javaagent:/private/driver/frontier.jar` alongside
+`-Dscene.stream=true` with ASM and ASM Tree on the test class path.
+The agent records original overworld generation (G) and population (P)
+calls on the client thread during each tick. It checks the transformed
+generator inside the game class loader. Require both `FRONTIER_TARGET`
+lines, 360 `STREAM_FRAME` rows, `LIVESCENE passed`, `FRONTIER_COMPLETE`
+with 60 ticks, and a successful process exit. Missing records cannot
+establish zero generation. A tick with no calls has no detail line.
+
+Each frame row contains its zero-based index, UTC start in milliseconds,
+movement and tick time, submission time, final GL wait (all three in
+nanoseconds), and distant bytes uploaded. Tick **n** runs on frame
+**6n**. Submission may also block in the graphics driver. The explicit
+wait measures the final drain, not total GPU work.
+
+Two pairs in opposite order on Windows, JDK 21 and an RTX 4060 used the
+same 128-block path, loader `920cb8f2` and Boron build. Each process
+started from a fresh copy. The second fixture came from
+`prepare NEW_DIRECTORY 777777 route 0 128 0 0` (713 verified slots).
+The table shows frame 228, the slowest frame in both starter runs.
+
+| Source | Trip calls | G / P at tick 38 | Movement ms | Submit ms | GL wait ms | Worst frame of trip ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Starter | 119 | 18 / 18 | 176.80 | 7.41 | 0.58 | 184.78 |
+| Prepared | 0 | 0 / 0 | 10.94 | 3.38 | 0.27 | 40.90 |
+| Prepared | 0 | 0 / 0 | 9.58 | 3.45 | 0.30 | 33.29 |
+| Starter | 122 | 19 / 18 | 184.62 | 5.43 | 0.23 | 190.28 |
+
+All four crossings uploaded zero distant bytes. This locates the long
+delay before rendering. Counts describe calls, not distinct chunks or
+time inside individual methods. The prepared save moves generation
+outside play for this path. It is a separate world, with a different
+travel image. Neither cross-world pixel equality nor stall-free travel
+outside the area follows. See [route coverage](saves.md#route-coverage).
+
 ## Close-renderer regression test
 
 The original desktop control detached the entire scene to force ordinary
