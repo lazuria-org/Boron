@@ -2,7 +2,7 @@
 
 Boron JAR SHA-256
 `0ac37fa58d8e3a68fdbe04f5d30961456e0a34176dd6d2bb796f2f321acd3409`.
-Worldline 3 revision 850507f. WSL x86-64, Ryzen 7 7700, JDK 21 build,
+Worldline 3 revision 9a88ed3. WSL x86-64, Ryzen 7 7700, JDK 21 build,
 Java 8 kernel tests. The paired game harness pins the JVM per side.
 Other development tasks were running. Treat timings as diagnostics.
 All binaries and raw results remain local.

@@ -97,7 +97,7 @@ for a standard report they did not produce. These are diagnostics only.
 
 A first attempt at 600 ticks was rejected. One method table accounted
 for 5,487 of 5,488 reported samples. A forced shutdown during method
-lookup reproduced the inconsistency. Worldline revision `d3815d2`
+lookup reproduced the inconsistency. Worldline revision `85e0da3`
 publishes a count together with its outcome under the same lock.
 The reader still rejects partial tables. Discard the rejected campaign.
 

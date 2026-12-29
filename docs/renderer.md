@@ -4,8 +4,8 @@ For the current build, see [deferred terrain lists and measured reloads](distrib
 The [ordered terrain batches and long frames](render-tail.md) report covers the preceding implementation.
 [Stream reuse and active-world checks](optimization.md) preceded this change.
 
-Earlier evidence for Boron 5b804a7, December 27, 2026. The
-[previous renderer](renderer-849113a.md) and
+Earlier evidence for Boron 52f0379, December 27, 2026. The
+[previous renderer](renderer-14f1059.md) and
 [earlier CPU trials](terrain.md) used different artifacts.
 
 | Artifact | SHA-256 |
@@ -157,7 +157,7 @@ motion and excludes animal animation.
 
 In separate negative trials the verifier rejected an extra mod archive,
 a different rebuild count and an incorrect mid-trip image. The travel
-driver and verifier are in commit fdd11de.
+driver and verifier are in commit fb259e5.
 
 ## Pack compatibility
 
@@ -207,14 +207,14 @@ Matching these outcomes preserves the pack's routing rules. It does not
 add new machine inputs.
 
 Both Mango arms used Serial GC and TieredStopAtLevel=1. An earlier
-campaign on c08ea9c remained unresolved because two loader-only hosts
+campaign on 21735ca remained unresolved because two loader-only hosts
 disagreed on first observation by up to seven ticks. The final run
 retained the same strict check. A callback sees the first observed
 transfer, which can be later than the underlying world event. This
 does not cover a connected multiplayer guest or Logistics Pipes.
 
 Local receipts, activation records, frame hashes and the tested JAR are
-under build/renderer-5b804a7. The private bundle includes a SHA256SUMS
+under build/renderer-52f0379. The private bundle includes a SHA256SUMS
 manifest. All the release checks above used the Boron bytes in the
 artifact table. The graphical driver and offline verifier stay outside
 the mod.

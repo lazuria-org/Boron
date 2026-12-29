@@ -210,7 +210,7 @@ The macOS directory convention has a path test only.
 
 ## Private installation and renderer validation
 
-Local tests on December 27, 2026 used Boron through 563ca24 and the
+Local tests on December 27, 2026 used Boron through 9d287ad and the
 following artifacts. The earlier matrix below has its own build identities.
 
 | Distribution | SHA-256 |
@@ -240,7 +240,7 @@ following artifacts. The earlier matrix below has its own build identities.
   checks because the SDK alone cannot establish which classes a launcher
   loaded. The saves Chamber passed. The live Worldline comparisons
   matched one client scenario (basics) and one dedicated server scenario
-  (arrow-explosion). The local logs are under `build/validation-563ca24/`.
+  (arrow-explosion). The local logs are under `build/validation-9d287ad/`.
   Mango and Silver results below refer to the earlier build.
 
 ## Terrain rebuilds
@@ -331,7 +331,7 @@ The 2026-12-27 local build used the following SHA-256 identities.
   on callbacks, which can skip ticks. The initial difference remains
   unresolved.
 
-The local reports under `build/distributions-493efc4/` include the two Mango
+The local reports under `build/distributions-339ad7a/` include the two Mango
 results, the Silver summary, graphical observations and SDK logs. The paired
 gameplay Lab used a process-local CPU pressure admission limit of 70 percent
 after the default jobs stalled under load. Its times are diagnostic only.

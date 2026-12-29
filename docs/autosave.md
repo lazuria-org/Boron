@@ -66,7 +66,7 @@ stream, not the previous Boron release.
 All editions passed the 128-cohort Chamber twice with zero differences
 and 128 cohorts detecting the trailing-byte mutation. The Lazuria
 client `basics` and server `arrow-explosion` comparisons matched the
-original game. Worldline 3 `d3815d2` then ran two Lab rounds per side.
+original game. Worldline 3 `85e0da3` then ran two Lab rounds per side.
 All four comparison verdicts per side passed, both receipts verified and
 the activation logs identified `net/minecraft/unmapped/C_89060550` as
 the transformed region writer. All three production JARs differ from
@@ -97,9 +97,9 @@ decompressed payloads. The files occupied 458,752 bytes per run.
 ## Desktop observations on December 28, 2026
 
 The private fixture used the previous StationAPI distribution from Boron
-77f5762 and the replacement stream on the same runtime. Windows, RTX 4060,
+6aaeb1e and the replacement stream on the same runtime. Windows, RTX 4060,
 960 × 540, JDK 21, Serial GC, three active processors, StationAPI
-2.0.0-alpha.6.5 and Aero d36a54f. A fresh copy of the prepared seed 777777
+2.0.0-alpha.6.5 and Aero a7a5027. A fresh copy of the prepared seed 777777
 world was used for each launch. One dispatch callback draws 72 animated
 model placements, without machine simulation. Each lap takes 960 frames
 to go 80 blocks out and back. It advances one tick every six frames.

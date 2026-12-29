@@ -6,7 +6,7 @@ below predate the frame pool reset correction in the test driver. Compare
 timings only within the same experiment.
 
 Local measurements on 2026-12-27. Keep game archives, worlds, packs,
-observations and images in private work directories. The Boron JAR from product commit `1918e8c`
+observations and images in private work directories. The Boron JAR from product commit `06c6aef`
 has SHA-256 `23c56cf390d242529c58ece0e0b8c7b5e47aaf4d948248d07be27552dd68ac3d`.
 The [previous release candidate](renderer.md) supplies the isolated
 comparison. The desktop loader and world fixture are the same as in

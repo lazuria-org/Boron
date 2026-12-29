@@ -1,6 +1,6 @@
 # Terrain submission on Beta 1.7.3
 
-Local evaluation of Boron 849113a, December 27, 2026. The installed mod
+Local evaluation of Boron 14f1059, December 27, 2026. The installed mod
 has a single automatic rendering policy. The desktop driver lives outside
 the product. See [earlier terrain work](terrain.md) for the CPU optimization
 and the original buffer experiment.

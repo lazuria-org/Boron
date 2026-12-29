@@ -3,7 +3,7 @@
 The measurements and level-3 policy below describe the December 27 build.
 See [adaptive autosave compression](autosave.md) for the current policy and tests.
 
-Boron revision `301aa87`, SHA-256
+Boron revision `248bae5`, SHA-256
 `995af856862c4b9e6059c2cc08d40da2022c5d85452730c1caab25adbeae0a1b`.
 The control for the save measurements was the previous Boron JAR
 (`b20e67fe632c5cc299b18b1b432a775b1a92263018b84612d27b9d091614401f`).
@@ -245,7 +245,7 @@ a general p99 improvement nor elimination of server stalls is established.
 
 ### Regression checks
 
-Worldline 3 revision `d3815d2` ran the paired client `basics` and server
+Worldline 3 revision `85e0da3` ran the paired client `basics` and server
 `arrow-explosion` comparisons and two Lab rounds per side. Both receipts
 verified. The adapter registered on both sides and transformed the mapped
 region writer `net/minecraft/unmapped/C_89060550`. The repository check

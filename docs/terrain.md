@@ -3,7 +3,7 @@
 Historical baseline. See [the current renderer](renderer.md) for the integrated client.
 
 Local client investigation, 2026-12-27. The rebuild and movement control is the
-[previous Boron](frame-and-tail.md) at 138cb64. Both arms run on the same
+[previous Boron](frame-and-tail.md) at 0826e8e. Both arms run on the same
 loader within each experiment. The mod still uses the original renderer,
 display lists, thread and section update policy.
 
@@ -164,7 +164,7 @@ Keep the previous section visible until the replacement is complete.
 
 ## Worldline and pack scope
 
-Worldline 3 d3815d2, Java 8 game probes and JDK 21 builds. The map tests,
+Worldline 3 85e0da3, Java 8 game probes and JDK 21 builds. The map tests,
 seven Playtest cases and seven clipping examples passed. The visibility
 and chunk Chambers passed seed 173. The client basics and server
 arrow-explosion comparisons matched the original game. Client Lab ran two
