@@ -63,7 +63,7 @@ trial() (
   exec 7<>"$home/in"
   : >"$log"
   ALSOFT_DRIVERS=null timeout -k 8 360 "$GAME_JDK/bin/java" -Xmx1900m -XX:ActiveProcessorCount=3 \
-    -Dlazuria.bridge125.client-jar="$bridge" -Djava.awt.headless=true -Dfabric.gameVersion=b1.7.3 -Duser.home="$home" -Dlazuria.host.port=28974 \
+    -Dlazuria.host.console=raw -Dlazuria.bridge125.client-jar="$bridge" -Djava.awt.headless=true -Dfabric.gameVersion=b1.7.3 -Duser.home="$home" -Dlazuria.host.port=28974 \
     -cp "$cp" lazuria.launch.Launch host --gameDir "$PWD" <&7 >"$log" 2>&1 &
   pid=$!
   while kill -0 "$pid" 2>/dev/null; do
