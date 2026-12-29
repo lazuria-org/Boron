@@ -182,10 +182,14 @@ spawn. This example prepares 80 blocks of travel toward positive Z.
     SERVER_JAR=/private/server.jar ./boron prepare /tmp/new-route 777777 route 0 80
 
 Append a start X and Z in blocks to use a fixed origin. This changes
-the area, leaving the player spawn alone. The rectangle includes both
-endpoints, ten chunks on each side for the observed client and one
+the area, leaving the player spawn alone. The tool includes ten
+chunks on each side of the path for the observed client and one
 outer ring for population. The maximum including borders is 4,096
-chunks. Check the printed bounds before relying on the coverage.
+chunks. When the rectangle around the endpoints exceeds that budget,
+the tool tries a narrower corridor along the straight line between
+them. For example, `route 672 672 0 0` prepares a diagonal trip.
+If the output says `shape=corridor`, the printed bounds include
+unprepared corners. Follow the line. An oversized corridor is refused.
 The measured route avoided generation during movement. Initial reads,
 autosaves and travel beyond the prepared area can still stall.
 

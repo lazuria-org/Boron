@@ -19,61 +19,18 @@ public final class Prepare {
         return digest.digest(bytes.toByteArray());
     }
 
-    // The measured route requested chunks up to ten away on either axis.
-    // Include one more ring for population, as in the square mode.
-    private static final int REACH=10;
-    private static final int ROUTE_BUDGET=4096;
-
-    private static final class Area {
-        final int left,top,width,height;
-        final String description;
-
-        Area(int x0,int z0,int x1,int z1,int radius,String description) {
-            int edge=radius+1;
-            left=Math.min(x0,x1)-edge;
-            top=Math.min(z0,z1)-edge;
-            width=Math.abs(x1-x0)+2*edge+1;
-            height=Math.abs(z1-z0)+2*edge+1;
-            if ((long)width*height>ROUTE_BUDGET)
-                throw new IllegalArgumentException("route exceeds "+ROUTE_BUDGET+" chunks including borders");
-            this.description=description;
-        }
-
-        private static int chunk(long block) {
-            long value=Math.floorDiv(block,16L);
-            if (Math.abs(value)>1800000-REACH-1)
-                throw new IllegalArgumentException("route outside world");
-            return (int)value;
-        }
-
-        static Area route(String[] args,int x,int z) {
-            long endX=(long)x+Integer.parseInt(args[3]);
-            long endZ=(long)z+Integer.parseInt(args[4]);
-            return new Area(chunk(x),chunk(z),chunk(endX),chunk(endZ),REACH,
-                    "route="+x+","+z+".."+endX+","+endZ);
-        }
-
-        static Area square(int x,int z,int radius) {
-            if (Math.abs((long)x)>1800000 || Math.abs((long)z)>1800000)
-                throw new IllegalArgumentException("center outside world");
-            return new Area(x,z,x,z,radius,"center="+x+","+z+" radius="+radius);
-        }
-
-        int x(int i) { return left+i/height; }
-        int z(int i) { return top+i%height; }
-        boolean interior(int x,int z) {
-            return x>left && z>top && x<left+width-1 && z<top+height-1;
-        }
+    private static Area route(String[] args,int x,int z) {
+        return Area.route(x,z,Integer.parseInt(args[3]),Integer.parseInt(args[4]));
     }
 
     private static void generate(Path stage,String name,long seed,int radius,String[] args,Area area) throws Exception {
         ie storage=new ie(stage.toFile(),name,true);
         dj world=new dj(storage,name,seed,new kp());
         ay spawn=world.n();
-        if (area==null) area=args[2].equals("route") ? Area.route(args,spawn.a,spawn.c) :
+        if (area==null) area=args[2].equals("route") ? route(args,spawn.a,spawn.c) :
                 Area.square(spawn.a >> 4,spawn.c >> 4,radius);
         bl chunks=world.o();
-        byte[][] expected=new byte[area.width*area.height][];
+        byte[][] expected=new byte[area.count][];
         for (int i=0;i<expected.length;i++) {
             int x=area.x(i),z=area.z(i);
             hi chunk=chunks.c(x,z);
@@ -114,10 +71,10 @@ public final class Prepare {
             throw new IllegalArgumentException("prepare NEW_DIRECTORY SEED RADIUS [CHUNK_X CHUNK_Z]"+
                 " or prepare NEW_DIRECTORY SEED route DX DZ [START_BLOCK_X START_BLOCK_Z]");
         long seed=Long.parseLong(args[1]);
-        int radius=route ? REACH : Integer.parseInt(args[2]);
+        int radius=route ? Area.REACH : Integer.parseInt(args[2]);
         if (radius<0 || radius>14) throw new IllegalArgumentException("radius must be 0 to 14 chunks");
         Area area=null;
-        if (route && args.length==7) area=Area.route(args,Integer.parseInt(args[5]),Integer.parseInt(args[6]));
+        if (route && args.length==7) area=route(args,Integer.parseInt(args[5]),Integer.parseInt(args[6]));
         if (!route && args.length==5) area=Area.square(Integer.parseInt(args[3]),Integer.parseInt(args[4]),radius);
         Path target=Paths.get(args[0]).toAbsolutePath();
         // Let the filesystem resolve the parent, including any symlinks or '..' components.

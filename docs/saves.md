@@ -83,8 +83,8 @@ Use `./boron prepare NEW_DIRECTORY SEED route DX DZ [START_X START_Z]`
 for a planned trip. All four route coordinates are in **blocks**. Omit
 the last pair to use the actual spawn. The other endpoint is the start
 plus the two signed displacements. Coordinates round down to chunks,
-including west and north of zero. This plans a rectangle around both
-endpoints, including its corners. It does not move the player.
+including west and north of zero. The planner keeps the full rectangle
+around both endpoints whenever it fits. It does not move the player.
 
     ./boron prepare /tmp/new-route 777777 route 0 80 0 0
 
@@ -97,6 +97,29 @@ The budget is 4,096 slots including margins and ring. At the limit,
 with about 1.03 GiB peak process memory in WSL. The Chamber also
 checks a crossing from X = −1 to 0, refusal to replace an existing
 world, a route over budget and an out-of-range endpoint.
+
+Only a rectangle above the budget can produce `shape=corridor`.
+For each X column the planner clips the straight line to the range
+where the player's margin can reach it. It rounds the two extreme Z
+positions down to chunks and includes the same margins and population
+ring. The generation order stays X then Z. The printed bounds enclose
+the result and include unprepared corners. The tool refuses the trip
+if the selected cells still exceed 4,096.
+
+On December 29, 2026, `route 672 672 0 0` with seed 777777 needed
+2,461 slots. The bounding rectangle would need 4,225 and was
+previously refused. The original server generated the corridor in
+a disposable world. Preparation including rereading every selected
+slot took 23.5 seconds on this WSL host. World time was still zero.
+The spawn was at (384, −112), outside the planned diagonal. The
+example starts at a fixed origin and does not cover travel from spawn.
+
+The route test samples movement at eighth-block intervals in each
+quadrant, including exact grid crossings, negative starts, reversed
+paths, large coordinates and unequal axis lengths. It checks the
+ten-chunk interior and the extra neighbors needed for population.
+The [instrumented trip](streaming.md#separating-generation-from-rendering)
+measured a straight north-south route on the client.
 
 ### StationAPI on December 28, 2026
 
