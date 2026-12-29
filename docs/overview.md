@@ -371,6 +371,28 @@ Both create disposable saves and discard them at exit. These commands
 do not change the installed renderer or increase draw distance. See
 Boron's docs/lod.md for the scope and evidence.
 
+### Distant terrain in the game
+
+On a stock Classic client or a stock Lazuria client with Boron alone,
+the compact desktop renderer can keep a low-detail view of places you
+have already seen. Look back after travelling. Only columns that have
+left the close renderer can enter this view. The outer limit is 256
+chunks along each axis. On a fresh connection you see ordinary terrain.
+Unvisited areas stay empty. Neither the server view distance nor the
+number of simulated chunks changes.
+
+The view uses the last observed heights, atlas tiles and lighting.
+Distant water, foliage and shadows can look different. A changed column
+updates when the client sees it again. Reloading the renderer, leaving
+a world or disconnecting clears the history. There is no map file to
+install. No extra mod or command-line option is required.
+
+The pass requires the stock compact path and a texture buffer of at
+least 4,605,250 entries. StationAPI and modded terrain keep their own
+renderers. For a stock Classic installation, regenerate an older local
+JarMod with the current installer. The installer now includes a client
+world-change hook in the stock overlay.
+
 ### Private desktop horizon
 
 Run the small mesh calibration from the Boron root. A separate command
@@ -397,7 +419,8 @@ that camera rejection preserves the sampled image. The Windows RTX 4060
 study used five JVMs and 9,000 timed frames. The distant surface is a
 fixed approximation captured from separate server worlds. Loading, motion
 through new terrain, edits, packs and multiplayer remain outside the
-measurement. The distributions retain their normal draw distance.
+measurement. The live path has its own moving-camera and disconnect
+checks in Boron's docs/streaming.md.
 
 ## Pack boundaries
 
@@ -408,3 +431,11 @@ client for the bridge. It checks startup, registry messages, list, save and
 shutdown. Each launch owns a fresh world. Neither case certifies connected
 multiplayer, every mod interaction or the displayed image. Preserve private
 pack inputs outside the repositories.
+
+On December 29, 2026, Java 8 and LazuriaLoader `920cb8f2` passed both
+tests with the prepared packs. Mango matched all 12 routes at 240 ticks
+and the first observed transfer tick in both solo and both hosted pairs.
+The routes cover a chest and an IndustrialCraft macerator from six sides.
+Matching includes the original machine's rejection of unsuitable inputs.
+Silver matched its two control launches across four fresh hosts. These
+checks do not install the distant renderer in either pack.

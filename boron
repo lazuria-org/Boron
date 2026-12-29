@@ -71,6 +71,7 @@ case ${1:-build} in
       compile -d "$work/tests" -cp "$work/boron.jar:$deps/*" src/test/java/dev/boron/*.java
       java -cp "$work/tests:$work/boron.jar" dev.boron.IndexTest
       java -cp "$work/tests:$work/boron.jar" dev.boron.RendererTest
+      java -cp "$work/tests:$work/boron.jar" dev.boron.HorizonTest
       java -cp "$work/tests:$work/boron.jar" dev.boron.SectorTest
       java -cp "$work/tests:$work/boron.jar" dev.boron.SectorInputTest
       java -cp "$work/tests:$work/boron.jar" dev.boron.RegionReadsTest

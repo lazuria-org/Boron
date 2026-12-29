@@ -119,6 +119,16 @@ On Babric, check for `BORON_PALETTE` on PackedIntegerArray and
 two [section serialization paths](palettes.md). Each has narrower
 per-section or per-state conditions.
 
+### Stock scene lifecycle
+
+On the stock compact path the [distant surface](streaming.md) shares
+the terrain renderer. Look for `BORON_SCENE CLIENT net/minecraft/client/Minecraft`
+when transforming a stock client, plus the four terrain markers.
+For a local JarMod check the installer output as well. The extra class
+clears the scene even when a disconnect skips the usual renderer reload.
+The ModLoader and Forge overlays exclude this class. The Babric artifact
+excludes the distant renderer entirely.
+
 ## Reproduce
 
 ### Worldline
@@ -183,7 +193,13 @@ OS for all inputs. Run the following from the Boron checkout with JDK 21.
 
     java src/playtest/platforms/Desktop.java
     java src/playtest/platforms/Desktop.java --local
+    java src/playtest/platforms/Desktop.java --stream
     java src/playtest/platforms/Desktop.java --rebuild /private/previous/boron-classic.jar
+
+The separate `--stream` run exercises stock Classic with the agent
+and a newly prepared local overlay. It requires a live distant pass.
+The full and local suites check close and composite images in the same
+process. See [streaming evidence](streaming.md) for input and scene limits.
 
 The default suite uses the agent and Babric. The local suite generates an
 overlay per Classic candidate, requires class origins from that file and

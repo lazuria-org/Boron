@@ -7,11 +7,11 @@ import org.objectweb.asm.tree.*;
 final class RenderPatch implements Opcodes {
     enum Target {
         SECTION("dk","68333747"), STREAM("nw","96603444"),
-        GROUP("tg","15682602"), WORLD("n","24384787");
+        GROUP("tg","15682602"), WORLD("n","24384787"), CLIENT("net/minecraft/client/Minecraft",null);
         final String official, intermediary;
         Target(String name,String mapped) {
             official=name;
-            intermediary="net/minecraft/unmapped/C_"+mapped;
+            intermediary=mapped==null ? name : "net/minecraft/unmapped/C_"+mapped;
         }
     }
 
@@ -51,12 +51,13 @@ final class RenderPatch implements Opcodes {
             case STREAM: valid=stream(type,named); break;
             case GROUP: valid=group(type,named); break;
             case WORLD: valid=world(type,named); break;
+            case CLIENT: valid=stock && client(type); break;
             default: throw new AssertionError();
         }
         if (!valid) return terrain;
         ClassWriter w=new ClassWriter(reader,ClassWriter.COMPUTE_MAXS);
         type.accept(w);
-        System.out.println("BORON_RENDER "+target+" "+name);
+        System.out.println((target==Target.CLIENT?"BORON_SCENE ":"BORON_RENDER ")+target+" "+name);
         return w.toByteArray();
     }
 
@@ -165,12 +166,39 @@ final class RenderPatch implements Opcodes {
         return redirect(c,"glCallLists","(Ljava/nio/IntBuffer;)V","submit")==1;
     }
 
-    private static boolean world(ClassNode c,boolean n) {
+    private static boolean client(ClassNode c) {
+        // On disconnect the client can unbind its world without ever entering
+        // WorldRenderer.setWorld. The display context still belongs to this thread.
+        MethodNode set=method(c,"m_04848709","(Lnet/minecraft/unmapped/C_64041439;Ljava/lang/String;Lnet/minecraft/unmapped/C_40996800;)V");
+        if (set==null) set=method(c,"a","(Lfd;Ljava/lang/String;Lgs;)V");
+        if (set==null) return false;
+        set.instructions.insert(call("reset","()V"));
+        return true;
+    }
+
+    private boolean world(ClassNode c,boolean n) {
         MethodNode reload=method(c,n?"m_12518137":"a","()V");
         MethodNode release=method(c,n?"m_68163336":"f","()V");
         if (reload==null || release==null) return false;
         reload.instructions.insert(call("reset","()V"));
         release.instructions.insert(call("reset","()V"));
+        if (stock) {
+            String mob=n?"net/minecraft/unmapped/C_74425583":"ls";
+            MethodNode draw=method(c,n?"m_72725110":"a","(L"+mob+";ID)I");
+            MethodNode bind=method(c,n?"m_96356728":"a",n?"(Lnet/minecraft/unmapped/C_64041439;)V":"(Lfd;)V");
+            if (draw==null || bind==null) return false;
+            bind.instructions.insert(call("reset","()V"));
+            InsnList start=new InsnList();
+            start.add(new VarInsnNode(ILOAD,2));
+            start.add(new VarInsnNode(DLOAD,3));
+            for (String f:n ? new String[]{"f_09368719","f_93723721","f_84066837","f_78826675","f_31030949","f_97691941"}
+                            : new String[]{"bl","bm","bn","aM","aN","aO"}) {
+                start.add(new VarInsnNode(ALOAD,1));
+                start.add(new FieldInsnNode(GETFIELD,mob,f,"D"));
+            }
+            start.add(call("horizon","(IDDDDDDD)V"));
+            draw.instructions.insert(start);
+        }
         return true;
     }
 }

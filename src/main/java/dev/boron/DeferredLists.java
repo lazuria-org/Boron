@@ -73,11 +73,13 @@ final class DeferredLists {
             glEnableClientState(GL_TEXTURE_COORD_ARRAY);
             glEnableClientState(GL_COLOR_ARRAY);
             glDisableClientState(GL_NORMAL_ARRAY);
-            glVertexPointer(3,GL_FLOAT,32,vertices);
+            // The older LWJGL bundled by some launchers only exposes the typed overloads.
+            FloatBuffer coordinates = vertices.asFloatBuffer();
+            glVertexPointer(3,32,coordinates);
             vertices.position(12);
-            glTexCoordPointer(2,GL_FLOAT,32,vertices);
+            glTexCoordPointer(2,32,vertices.asFloatBuffer());
             vertices.position(20);
-            glColorPointer(4,GL_UNSIGNED_BYTE,32,vertices);
+            glColorPointer(4,true,32,vertices);
             glNewList(id,GL_COMPILE);
             glPushMatrix();
             float[] t=layer.transform;

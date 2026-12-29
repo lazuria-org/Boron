@@ -52,6 +52,9 @@ loader requirements, tested combinations and activation checks.
   fog. The game supplies face data and light on the client thread.
   [Deferred lists](docs/distributions.md#terrain-rebuilds) avoid duplicating
   eligible geometry in display lists until the original path needs it.
+- On the stock compact path, [distant terrain](docs/streaming.md) summarizes
+  surfaces already seen in this world. A server supplies the same chunks
+  as before. The client retains no map across worlds or connections.
 - The indexed path works on a compatible OpenGL 3.2 context. The compact
   path has additional [driver requirements](docs/renderer.md). A renderer
   supplied by another mod retains control of its custom sections.
@@ -130,8 +133,9 @@ tool prints the endpoints and the chunk bounds it verified. See the
 [route measurements and first-open limitations](docs/saves.md#route-coverage)
 before using a server-generated world in singleplayer.
 
-See the [terrain experiment](docs/lod.md) for CPU reduction tests and
-the private desktop comparison at 128 and 256 chunks. Shipped draw distance is unchanged.
+See the [terrain experiment](docs/lod.md) for CPU reductions and the
+original desktop comparison. The [live path](docs/streaming.md) has
+separate tests for travel, replay at 128 and 256 chunks and disconnect.
 
 ## Verify
 
@@ -209,3 +213,12 @@ ticks. Inspect the per-arm .first and .delivery files alongside the logs.
 The Silver host checks the specific ModLoader provider, the loaded mod list
 and the list/save/stop lifecycle in ABBA order. These jobs use the loopback
 ports 28973 and 28974 and must run once per pack at a time.
+
+On 2026-12-29 the prepared Mango Volume 3 and mixed Silver fixtures
+passed on Java 8 with LazuriaLoader `920cb8f2` and the Worldline
+route runner from `5e50607`. Both runners request the raw host console
+so the automated checks can read the original mod messages. Normal
+interactive startup is unchanged. Mango matched all 12 deliveries and
+first observed ticks in each of four paired runs. Silver matched both
+controls in four host starts. These results apply to the prepared
+inputs. No guest joined the pack hosts.

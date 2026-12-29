@@ -31,8 +31,10 @@ public final class Classic implements ClassFileTransformer {
         if (!graphics) {
             if (!modded) patches.put("dk",new MeshPatch()::transform);
         } else {
-            for (RenderPatch.Target t : RenderPatch.Target.values())
+            for (RenderPatch.Target t : RenderPatch.Target.values()) {
+                if (modded && t==RenderPatch.Target.CLIENT) continue;
                 patches.put(t.official,new RenderPatch(t,!modded)::transform);
+            }
         }
     }
 

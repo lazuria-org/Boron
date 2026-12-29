@@ -5,7 +5,7 @@ The [ordered terrain batches and long frames](render-tail.md) report covers the 
 [Stream reuse and active-world checks](optimization.md) preceded this change.
 
 Earlier evidence for Boron 52f0379, December 27, 2026. The
-[previous renderer](renderer-14f1059.md) and
+[previous renderer](renderer-849113a.md) and
 [earlier CPU trials](terrain.md) used different artifacts.
 
 | Artifact | SHA-256 |
@@ -111,6 +111,9 @@ A separate seeded sweep compared all RGBA bytes at 1,200 poses on each
 run. The HUD is hidden during this sweep because its vignette adapts
 to altitude between frames. The driver waits 16 frames after compiling
 each view and rejects unstable controls, GL errors and renderer changes.
+The current [distant-surface test](streaming.md#close-renderer-regression-test)
+keeps this close comparison and repeats it with the same background
+in both arms.
 
 ## Moving camera at 1920 by 1080
 

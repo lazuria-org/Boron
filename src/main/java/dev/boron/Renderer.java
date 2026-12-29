@@ -43,6 +43,8 @@ public final class Renderer {
         final ArrayBlockingQueue<SectionMesh> ready = new ArrayBlockingQueue<>(LIMIT);
         final ThreadPoolExecutor workers;
         final DrawBatches batches = new DrawBatches();
+        final HorizonMap history;
+        final HorizonDraw horizon;
         int inFlight, queued, eyeX, eyeY, eyeZ, settling;
         long submitted, retired, declined, custom, drawn, hidden, original, groups;
 
@@ -56,12 +58,15 @@ public final class Renderer {
             workers.allowCoreThreadTimeOut(true);
             buffers.start(stock);
             if (stock && buffers.batch.linked()) deferred=new DeferredLists();
+            history=stock && buffers.batch.linked() ? new HorizonMap() : null;
+            horizon=history==null ? null : new HorizonDraw(history);
         }
 
         void drop(int id) {
             Slot old = slots.remove(id);
             if (old==null) return;
             old.input.retired = true;
+            if (history!=null && old.node!=null) history.retire(old.input.x,old.input.y,old.input.z);
             if (deferred!=null) {
                 deferred.forget(id);
                 deferred.forget(id+1);
@@ -141,6 +146,7 @@ public final class Renderer {
                 passes[(mesh.id+i)&(passes.length-1)] = slot;
             }
             slot.node = portals.add(mesh);
+            if (history!=null) history.publish(mesh.x,mesh.y,mesh.z,mesh.surface);
             settling = 16;
         }
 
@@ -155,7 +161,9 @@ public final class Renderer {
                 +" multi="+buffers.batch.calls+" batched="+buffers.batch.sections
                 +" mixed="+buffers.batch.mixed+" streamRaw="+streams.copied+" streamNew="+streams.allocated
                 +" streamReuse="+streams.reused+" scratch="+streams.scratch
-                +" groups="+groups+" spans="+batches.spans+" listBatches="+batches.calls+" lists="+batches.commands;
+                +" groups="+groups+" spans="+batches.spans+" listBatches="+batches.calls+" lists="+batches.commands
+                +(history==null ? "" : " horizon="+horizon.draws+" regions="+history.used+" revisions="+history.revisions
+                  +" distantBytes="+horizon.bytes+" dirty="+history.pending()+" farCells="+horizon.cells+" disabled="+horizon.failed);
         }
 
         void draw(IntBuffer lists) {
@@ -196,6 +204,7 @@ public final class Renderer {
         void close() {
             for (Slot slot : slots.values()) slot.input.retired = true;
             workers.shutdownNow();
+            if (horizon!=null) horizon.close();
             buffers.close();
         }
     }
@@ -233,6 +242,10 @@ public final class Renderer {
         scene.drop(id);
         if (id<=0 || ((x|y|z)&15)!=0 || y<0 || y>112) return;
         current = new SectionMesh(id,x,y,z);
+        if (scene.history!=null) {
+            scene.history.begin(current.x,current.y,current.z);
+            current.distant=true;
+        }
         current.compact = scene.buffers.batch.linked();
         layer = null;
     }
@@ -297,6 +310,11 @@ public final class Renderer {
         if (mesh.rejected) { scene.restore(mesh); scene.declined++; return; }
         for (int i=0; i<2; i++) if (mesh.layers[i]!=null && mesh.layers[i].words==null) mesh.layers[i] = null;
         scene.submit(mesh);
+    }
+
+    public static void horizon(int pass,double delta,double px,double py,double pz,double x,double y,double z) {
+        if (pass==0 && scene!=null && scene.horizon!=null && current==null)
+            scene.horizon.draw(px+(x-px)*delta,py+(y-py)*delta,pz+(z-pz)*delta);
     }
 
     public static void eye(double x,double y,double z) {

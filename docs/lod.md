@@ -3,7 +3,8 @@
 The CPU study checks reductions against a disposable save. A separate
 [desktop trial](#desktop-horizon) draws distant terrain in the original
 client with Boron and Lazuria Loader. Both workloads belong to Playtest.
-All distributions keep their existing draw distance. No player saves are used.
+The measurements below predate the [live renderer](streaming.md).
+The fixed map and the server capture tool stay in Playtest. No player saves are used.
 
 ## Reproduce
 

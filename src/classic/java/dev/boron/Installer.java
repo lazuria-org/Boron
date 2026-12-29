@@ -159,7 +159,7 @@ public final class Installer {
             }
             if (client) {
                 require(changes,"qj","dr");
-                if (!ml) require(changes,"ok");
+                if (!ml) require(changes,"ok","net/minecraft/client/Minecraft");
                 if (!ml || forge) require(changes,"dk","tg","n","nw");
             } else require(changes,"jx","he","jb");
             Manifest manifest=new Manifest();

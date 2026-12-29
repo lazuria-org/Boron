@@ -9,6 +9,8 @@ final class SectionMesh {
     final Layer[] layers = new Layer[2];
     int filled;
     boolean foreign, rejected, compact;
+    boolean distant;
+    int[] surface;
     long paths = -1L;
     volatile boolean retired;
 
@@ -37,6 +39,7 @@ final class SectionMesh {
     }
 
     boolean build(int[] queue) {
+        if (distant && !retired) surface=HorizonMap.sample(this);
         for (Layer layer : layers) {
             if (retired || layer != null && !(compact ? SurfaceMesh.build(layer,solid) : layer.index())) return false;
         }

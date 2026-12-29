@@ -44,8 +44,11 @@ public final class Boron implements Adapter {
             if (java.awt.GraphicsEnvironment.isHeadless() || "dedicated".equals(System.getProperty("lazuria.host.mode"))) {
                 if (stock) install(context, ns, "dk", "terrain", new MeshPatch()::transform);
             } else {
-                for (RenderPatch.Target t : RenderPatch.Target.values())
-                    install(context, ns, t.official, "render-" + t.official, new RenderPatch(t,stock)::transform);
+                for (RenderPatch.Target t : RenderPatch.Target.values()) {
+                    if (!stock && t==RenderPatch.Target.CLIENT) continue;
+                    String id=t==RenderPatch.Target.CLIENT ? "scene" : "render-"+t.official;
+                    install(context, ns, t.official, id, new RenderPatch(t,stock)::transform);
+                }
             }
         } else install(context, ns, "jb", "secondary", new ProviderPatch()::transform);
         System.out.println("BORON_READY " + (client ? "client" : "server"));

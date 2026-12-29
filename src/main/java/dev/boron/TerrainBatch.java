@@ -108,7 +108,7 @@ final class TerrainBatch {
         }
     }
 
-    private static boolean attach(int program, int type, String source, IntBuffer ok) {
+    static boolean attach(int program, int type, String source, IntBuffer ok) {
         int shader = glCreateShader(type);
         if (shader == 0) return false;
         try {
