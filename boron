@@ -128,12 +128,13 @@ case ${1:-build} in
     bash src/playtest/remote/run.sh "$work/boron.jar" "$2" "$report"
     "${WORLDLINE:?Worldline checkout}/wl" peer "$report" --out "$report/report.json" ;;
   expedition)
-    [[ $# == 1 ]] || exit 2
+    [[ $# -le 2 ]] || exit 2
+    case ${2:-standard} in standard|8|50|gc) ;; *) exit 2 ;; esac
     root=${WORLDLINE:?Worldline checkout}
     report=$PWD/build/expedition-$(date -u +%Y%m%d-%H%M%S)-$$
     echo "$report"
     bash src/tools/dist.sh "$work" "$deps"
-    bash src/playtest/performance/expedition.sh "$report"
+    bash src/playtest/performance/expedition.sh "$report" "${2:-standard}"
     "$root/wl" expedition "$report" --out "$report/report.json" ;;
   frontier)
     bash src/tools/dist.sh "$work" "$deps"

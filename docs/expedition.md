@@ -19,7 +19,7 @@ the Worldline checkout to compare saved observations again.
 
     ./wl expedition /private/expedition --out /private/report.json
 
-The script builds Classic and launches eight fresh dedicated server
+The default profile builds Classic and launches eight fresh dedicated server
 JVMs. Each seed gets an original and a Classic run for two and four
 guests. The order reverses for the second seed. Each original server
 reads its own disposable home and binds only to loopback. Both arms
@@ -108,6 +108,121 @@ The same Classic distribution was used in all candidate launches.
 Its SHA-256 was `e9a6febad5eb20cac1b9e0c6ae49cf55f736b29168ab5dcde68125463b64e420`.
 The judge rejected altered logs with one omitted tick, a changed chunk
 coordinate, a position correction or a discarded lighting queue.
+
+## Eight and fifty simultaneous clients
+
+Run one profile at a time. Both use the same Java 8 server, six visible
+processors, a 2 GiB initial heap and a 6 GiB maximum heap. G1 uses a
+40 ms pause target in both arms. This target is a request to the JVM.
+The server settings and pacing are the same as above. The larger
+heap and different collector make comparisons with the default
+two and four guest results sensitive to more than player count.
+
+    ./boron expedition 8
+    ./boron expedition 50
+
+The eight guests use four cardinal directions and four offset routes.
+Each pair travels over 2,080 fresh chunks. The fifty guest run keeps
+seed 173 and changes the distribution. The first pair puts guests in
+a ten by five formation in the air, one shared strip of 260 fresh
+chunks. The second puts each guest on a separate route. The extra
+42 routes start 320 blocks apart, with different distances from the
+next chunk boundary. They generate 13,000 chunks in total, including
+the eight cardinal routes. Each player moves one block per tick and
+sends positions over a separate TCP connection.
+
+During calibration a waiting connection expired while the server
+prepared the separate starting views. All fifty clients now send
+keepalives while staging. Timing begins after the last view settles.
+The paired report uses only the final run of all four arms.
+
+| Guests | Seed | New chunks | TPS | p95 | p99 | Maximum | Ticks ≥ 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 lanes | 173 | 2,080 | 11.49 / 16.30 | 286.1 / 151.2 | 365.4 / 181.0 | 424.1 / 290.7 | 79 / 79 |
+| 8 lanes | -173 | 2,080 | 11.97 / 16.88 | 260.0 / 135.1 | 332.5 / 173.2 | 480.3 / 207.5 | 79 / 79 |
+| 50 together | 173 | 260 | 19.84 / 19.97 | 45.5 / 27.9 | 139.4 / 64.7 | 205.3 / 75.2 | 13 / 7 |
+| 50 separate | 173 | 13,000 | 2.14 / 3.30 | 784.2 / 465.0 | 1,529.0 / 749.9 | 3,903.3 / 3,802.0 | 320 / 316 |
+
+The formation has ten horizontal positions and five heights from 112
+to 122. The eight original routes stay at Y 119. The other 42 fly at
+Y 130 after the server rejected a move at Y 119 on tick 222 in a
+discarded calibration. Both arms use the final route definition.
+The shared pair runs the original first. The dispersed pair reverses
+the order. Timing in the table shows original / Boron, with one run
+per arm, the same fresh coordinates in each pair and no corrections.
+
+The shared route needed generation in 20 ticks. During those ticks
+the server averaged 47.5 / 26.7 ms. With separate routes the candidate
+generated new terrain in 313 ticks. Even in the 238 windows without
+a recorded collection, 234 ticks took at least 50 ms. Its slowest
+tick took 3.80 s, with 3.49 s of CPU on the server tick thread and no
+reported collection. This workload represents unusually fast travel
+through entirely new terrain. It gives no player capacity for an
+existing world, a modpack, normal survival activity or a public server.
+
+The C judge checks a per-tick CPU sample, JVM heap use and collector
+time alongside each timing. The clients share the server JVM. Heap
+samples cover both, and the collection window includes the short
+wait before entering the server tick. Both peak heap and collection
+time are diagnostic measurements. They do not isolate server-only
+memory or establish the cause of a pause.
+
+### Locating the long pause with fifty routes
+
+Both servers reached their maximum tick time at index 240. The
+original used 3.56 seconds of CPU on the tick thread. A separate
+Classic run with Flight Recorder used the same compiled meter, JARs
+and 13,000 fresh coordinates. The maximum again occurred at index
+240, taking 4.17 seconds. This diagnostic run is excluded from the
+timing comparison.
+
+The timed thread was growing the hash table for scheduled block
+updates. The sampled path included `BlockSand`, the server's
+`World.scheduleUpdateTick` method, `HashSet.add` and `HashMap.resize`.
+The mapping for the World method uses the five-integer descriptor.
+Several block types can share the same implementation.
+
+To account for WSL clock adjustments, match the sequence of collector
+pause durations around ticks 237, 240, 243, 247 and 251 with the JFR
+pause events. Exclude 150 ms from each end of the target interval.
+At a local offset of 9,270 ms, 110 of 117 tick-thread samples in
+that window included the resize path. Repeating the alignment at
+9,214 and 9,338 ms gave 109 of 119 and 110 of 113. Sample counts only estimate time shares. This identifies a source of the peak.
+Long ticks also occur on hundreds of other steps. Changing scheduled
+updates would require separate checks for timing, ordering and
+duplicate suppression.
+
+### Collector follow-up
+
+    ./boron expedition gc
+
+The four-player route on seed -173 had a 318.6 ms peak at tick 239
+in the dedicated run. That trace lacks collector data. To isolate
+the collector, the follow-up uses Classic on both sides with the
+same 1 GiB to 2,300 MiB heap, six visible processors and Flight
+Recorder enabled. The comparison changes Serial GC to G1 with a
+40 ms target. It does not change the JVM settings of any installation.
+
+| Collector | p99 in ms | Maximum in ms | Tick index at peak | GC in that window | Ticks ≥ 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Serial | 92.0 | 335.8 | 191 | 271 ms | 55 |
+| G1 | 120.7 | 130.1 | 8 | 0 ms | 56 |
+
+Serial GC reported 271 ms of collection in the entire timed trip,
+all in the window around tick 191. That tick used 58.5 ms of CPU
+on the main thread. Tick 239 took 47.7 / 53.7 ms on the repeat.
+The original 318.6 ms observation remains unattributed. The lower
+maximum with G1 came with a higher p99. These are individual runs.
+
+Some WSL wall clock readings moved backwards. All elapsed and tick
+measurements use monotonic time. For trace analysis check collector
+events against the sample sequence before using UTC timestamps.
+
+Worldline also rejected altered copies with a missing guest, an
+incorrect lane or collector, missing or invalid diagnostics, a
+changed coordinate, a discarded lighting queue, a missing save or
+a mismatched profile digest. Replaying both earlier default runs
+produced byte-identical reports.
 
 ## Routed inventories
 

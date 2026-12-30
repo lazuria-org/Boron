@@ -480,6 +480,47 @@ The server tick measurement excludes client rendering and real-world
 network delay. To recheck a run, use `./wl expedition` with the private
 output directory in Worldline.
 
+### Eight and fifty explorers
+
+Run `./boron expedition 8` or `./boron expedition 50` to measure
+larger groups. Both profiles use G1, a 2 to 6 GiB heap and six
+processors visible to Java 8. Compare the original and Classic
+within a row. The smaller runs above used a different collector
+and heap size.
+
+Each client connects to the dedicated server over local TCP. The
+fifty-player study uses the same seed for a group in one strip of
+terrain and players opening fifty separate strips. Each row shows one
+run per arm. The columns give original / Boron for 320 ticks.
+
+| Players | Seed | New chunks | TPS | p99 in ms | Ticks ≥ 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 8 separate | 173 | 2,080 | 11.49 / 16.30 | 365.4 / 181.0 | 79 / 79 |
+| 8 separate | -173 | 2,080 | 11.97 / 16.88 | 332.5 / 173.2 | 79 / 79 |
+| 50 together | 173 | 260 | 19.84 / 19.97 | 139.4 / 64.7 | 13 / 7 |
+| 50 separate | 173 | 13,000 | 2.14 / 3.30 | 1,529.0 / 749.9 | 320 / 316 |
+
+The group stayed close to 20 TPS. With fifty independent routes
+the original took 149.8 seconds and Classic took 97.1 seconds.
+Both servers had their slowest tick at index 240, taking 3.90 and
+3.80 seconds respectively. A separate recording of Classic showed
+the server resizing a hash table for scheduled block updates during
+this peak. Neither server sustained normal tick speed in this
+workload. A group moving through one area and fifty players
+flying over new terrain place very different demands on the server.
+
+The comparison covers terrain delivery and movement on a local
+server with no mods other than Classic in the candidate. It excludes
+login, initial views, player combat, machines, ordinary survival
+activity, rendering and public network delays. Use a representative
+world before setting a player limit.
+
+To investigate stalls, `./boron expedition gc` reruns one four-player
+route with Classic and Flight Recorder under two collectors. In this
+run, switching from Serial GC to G1 reduced the maximum from 336 to
+130 ms while p99 increased from 92 to 121 ms. Measure the actual
+workload before changing the collector.
+
 ## Pack boundaries
 
 The Mango route suite checks the pack’s transport pipes into chests and

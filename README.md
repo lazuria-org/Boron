@@ -286,8 +286,12 @@ public-network latency outside the measurement.
 
 Use the same build and game inputs as `./boron frontier`, plus a
 `WORLDLINE` checkout with the expedition judge. Allow loopback port
-29821. This command runs two and four scripted clients in separate
-pairs of original and Classic servers. Keep the output under `build/`
+29821. The default runs two and four scripted clients in separate
+pairs of original and Classic servers. Use `./boron expedition 8` for
+eight routes and `./boron expedition 50` to compare fifty clients
+travelling together and separately. Both larger runs use a maximum
+heap of 6 GiB. Use `./boron expedition gc` for a four-client Classic
+comparison with Flight Recorder. Keep the output under `build/`
 to recheck it with `./wl expedition /private/run`. See the
 [workload, results and limitations](docs/expedition.md).
 

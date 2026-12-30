@@ -6,7 +6,7 @@ import org.objectweb.asm.*;
 /** Playtest observer for the private dedicated-server JVM. Both arms have the same counters. */
 public final class ExpeditionMeter implements ClassFileTransformer {
     static int chunks,hits;
-    static final long[] positions=new long[4096];
+    static final long[] positions=new long[16384];
     static boolean active;
 
     public static void premain(String args,Instrumentation instrumentation) {
