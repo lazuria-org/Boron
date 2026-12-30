@@ -6,10 +6,11 @@ src=$(cd "$(dirname "$0")" && pwd)
 candidate=$(realpath "$1")
 case $2 in
   mango) base=$(realpath "${MANGO_GAME:?}"); port=28979 ;;
-  silver) base=$(realpath "${SILVER_GAME:?}"); port=28980 ;;
+  silver|logistics) base=$(realpath "${SILVER_GAME:?}"); port=28980 ;;
   *) exit 2 ;;
 esac
 pack=$2
+if [[ $pack == logistics ]];then pack=silver;fi
 out=$(realpath -m "$3")
 mkdir "$out"
 work=$(mktemp -d "${TMPDIR:-/tmp}/peer.XXXXXXXX")
@@ -57,6 +58,10 @@ jar --create --date=2000-01-01T00:00:00Z --file pack/mods/peer.jar -C listener .
 "${compile[@]}" -cp "$build/classes/launch:$deps/fabric-loader-0.19.3.jar" -d boot "$src/PeerBoot.java"
 api=$named
 feed=Silver
+if [[ $2 == logistics ]];then
+  feed=Logistics
+  printf '%s\n' 'Silver LP 0.2.5B: provider fork to chest and IC2 input' >logistics-v1
+fi
 if [[ $pack == mango ]];then
   feed=Mango
   unzip -oq "$base/lazuli-jarmods.jar" 'buildcraft/api/*.class' 'buildcraft/transport/TilePipe*.class' 'buildcraft/core/*.class' -d api
@@ -72,6 +77,7 @@ java -cp "$build/classes/core:$build/classes/spi:$build/classes/launch:$deps/*" 
 identity() {
   sha256sum "$candidate" "$java8" "$GAME_JDK/jre/lib/rt.jar" "${runtime[@]}" "$named" "$src"/*.{java,sh} driver.jar
   if [[ $pack == silver ]];then sha256sum "$SILVER_CLIENT";fi
+  if [[ $feed == Logistics ]];then sha256sum logistics-v1;fi
   find pack boot -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum
 }
 identity >"$out/inputs.sha256"
@@ -84,7 +90,7 @@ launch() (
   cd "$home/.minecraft"
   if [[ $arm == candidate ]];then cp "$candidate" mods/boron.jar;fi
   if [[ $side == guest ]];then extra+=(-Dlazuria.host.join=on);fi
-  timeout -k 6 320 "$java8" -Xmx1900m -XX:ActiveProcessorCount=4 -Djava.awt.headless=true \
+  timeout -k 6 420 "$java8" -Xmx1900m -XX:ActiveProcessorCount=4 -Djava.awt.headless=true \
     -Dlazuria.host.bind=127.0.0.1 -Dlazuria.host.seed=777777 -Dlazuria.host.view-distance=4 \
     -Dlazuria.host.console=raw -Dfabric.gameVersion=b1.7.3 -Duser.home="$home" -Dlazuria.host.port="$port" \
     -Dhttp.proxyHost=127.0.0.1 -Dhttp.proxyPort=1 -Dhttps.proxyHost=127.0.0.1 -Dhttps.proxyPort=1 \

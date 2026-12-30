@@ -258,6 +258,7 @@ uses loopback ports 28979 for Mango and 28980 for Silver.
 
     ./boron remote mango
     ./boron remote silver
+    ./boron remote logistics
 
 The runner prints a private directory under `build/`. Retain it to
 recheck both ends with `./wl peer /private/remote-run` in Worldline.
@@ -270,8 +271,25 @@ pipes. A second pair sends one ore into the top of an unpowered IC2
 macerator. The host checks slot zero, the other slots and both pipes
 while the guest is present. Silver uses a direct chest deposit in the
 mixed 1.2.5 pack. One guest must take the chest ore and put it back
-with an empty cursor after each move. This check does not claim
-Logistics Pipes delivery, powered processing, multi-writer contention,
-public-network latency or graphics coverage.
+with an empty cursor after each move.
+
+The logistics profile runs a separate Silver session. It issues orders
+through Logistics Pipes 0.2.5B with a connected guest, inspects the two
+branches and verifies delivery to the macerator and guest chest. See
+[the routed inventory study](docs/expedition.md#routed-inventories).
+It leaves GUI ordering, powered processing, concurrent writers and
+public-network latency outside the measurement.
+
+## Dedicated multiplayer travel
+
+    ./boron expedition
+
+Use the same build and game inputs as `./boron frontier`, plus a
+`WORLDLINE` checkout with the expedition judge. Allow loopback port
+29821. This command runs two and four scripted clients in separate
+pairs of original and Classic servers. Keep the output under `build/`
+to recheck it with `./wl expedition /private/run`. See the
+[workload, results and limitations](docs/expedition.md).
+
 The [StationAPI travel study](docs/stalls.md#stationapi-travel-with-aero-december-29)
 covers a separate graphical client.

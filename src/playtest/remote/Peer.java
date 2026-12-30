@@ -62,7 +62,7 @@ public final class Peer {
             }
             if (age<56) return;
             if (stage==-1) {
-                Feed.inject(w,x,y,z);
+                if (!Feed.inject(w,x,y,z)) return;
                 stage=1;
             }
             Inventory box=(Inventory)w.getBlockEntity(x,y,z);

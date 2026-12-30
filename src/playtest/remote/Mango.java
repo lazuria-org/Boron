@@ -50,7 +50,7 @@ final class Feed {
         if (source.getNumberOfItems()!=1) throw new AssertionError("source did not accept ore");
     }
 
-    static void inject(World w,int x,int y,int z) {
+    static boolean inject(World w,int x,int y,int z) {
         Inventory target=machine(w,x,y,z);
         for (int i=0;i<target.getSize();i++) {
             if (target.getItem(i)!=null) throw new AssertionError("occupied machine");
@@ -59,6 +59,7 @@ final class Feed {
         System.out.println("FEED pipe 1");
         send(w,x,y+2,z+3,Orientations.YNeg);
         System.out.println("MACHINE top 1");
+        return true;
     }
 
     static int moving(World w,int x,int y,int z) {

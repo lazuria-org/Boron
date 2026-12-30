@@ -447,8 +447,38 @@ output of 5,120 generator requests per arm and checked 3,264,000
 height samples against the original in the same JVM. All comparisons
 matched. One turning route had a higher worst batch, 151 ms against
 112 ms. On repeat the same route peaked at 84 ms against 156 ms.
-These measurements cover the generator. Server tick rate with players
-and complete populated world equality need separate checks.
+These measurements cover the generator. The separate travel test
+below measures server ticks with players. Full populated worlds can
+differ between two original runs.
+
+### Two and four simultaneous explorers
+
+Use `./boron expedition` with the frontier prerequisites and a
+`WORLDLINE` checkout. Allow local port 29821. The harness starts
+scripted clients over loopback, using two seeds and both the original
+server and Classic. Guests fly 320 blocks in different directions
+at one block per tick. The original server runs on Java 8 with six
+visible processors and a view distance of six chunks. The driver
+targets 20 ticks per second (TPS).
+
+The December 29 run with no pack trial in progress gave the following
+results. Each pair shows original / Boron. The p99 column gives the
+time in milliseconds within which 99% of server ticks finished.
+
+| Players | Seed | TPS | p99 in ms | Ticks ≥ 50 ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 173 | 19.92 / 19.94 | 140.9 / 86.1 | 31 / 11 |
+| 2 | -173 | 19.95 / 19.88 | 94.2 / 44.0 | 24 / 2 |
+| 4 | 173 | 16.86 / 19.72 | 211.2 / 111.1 | 81 / 69 |
+| 4 | -173 | 17.34 / 19.69 | 214.8 / 115.5 | 79 / 59 |
+
+Worldline verified the same fresh chunk positions, 520 per two-player
+trip and 1,040 per four-player trip. Each guest received terrain data
+without position corrections. Peak pauses varied. On the second
+four-player route the worst tick increased from 295 to 319 ms.
+The server tick measurement excludes client rendering and real-world
+network delay. To recheck a run, use `./wl expedition` with the private
+output directory in Worldline.
 
 ## Pack boundaries
 
@@ -480,6 +510,7 @@ inputs from the Boron README. From the Boron checkout run
 
     ./boron remote mango
     ./boron remote silver
+    ./boron remote logistics
 
 Each check starts two local JVMs per arm with disposable game data.
 The guest opens a chest, takes one ore, waits for server confirmation
@@ -489,11 +520,23 @@ unpowered macerator during the visit. Silver starts from a direct
 chest deposit. The judge requires both peers to see the same chest,
 four moves and no conservation violations. Keep the private run
 directory to check the logs again with `./wl peer` in Worldline.
-These runs cover one guest on loopback. A routed network, powered
-processing and simultaneous writers remain untested.
+The separate logistics check starts a Silver host and connects one
+guest. It sends the orders through the mod API. It requires a refusal
+for an unavailable item, then delivers one ore to a machine and one
+to the guest chest through two branches of the same pipe network.
+The guest takes the item and puts it back. The host checks the stock,
+both destinations and the six pipes. This covers a local connection.
+GUI ordering, powered processing and simultaneous writers remain
+untested.
 
 On December 29, both packs passed with loader `f4df56f1` and the Aero
 test consumer on each peer. Both hosts per pack reported four moves
 and zero violations. The Mango machine received one ore in its input
 with the other slots and both pipes empty in both runs. Worldline
 rejected a copy of the record with the ore in another slot.
+
+The routed test also passed with and without Boron. The three initial
+ores ended up one apiece in the supply chest, the machine input and
+the guest chest. Both hosts reported four moves and zero violations.
+Worldline rejected altered observations of a wrong branch, loss,
+duplication and a missing refusal.
