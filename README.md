@@ -18,6 +18,10 @@ overlay local and regenerate it whenever the input JARs or Boron change.
 See [distributions and verification](docs/distributions.md) for the exact
 loader requirements, tested combinations and activation checks.
 
+- A stock Classic or Lazuria dedicated server can [predict three height
+  samples](docs/frontier.md) for the next adjacent chunk. Only independent
+  noise calculations use workers. An unfinished result never holds up a
+  tick. Use `./boron frontier` to check these calls on the original server.
 - A provider's private HashMap stays authoritative. A bounded index caches
   non-null hits by integer key on the owning thread. A mutable view or an
   unrecognized bulk change retires the cache permanently for that provider.
@@ -244,5 +248,30 @@ With the same Aero consumer, all four Silver hosts completed the
 list, save and stop sequence. Each logged the Aero witness once and
 reported zero conservation violations. No items were routed in this
 fixture. It checks startup and shutdown only.
+
+## Connected inventory transfers
+
+Use the pack inputs above, a JDK 21 build toolchain, `GAME_JDK` for
+Java 8 and `WORLDLINE` pointing at a checkout with the `peer` judge.
+Run one pack at a time. The runner creates disposable game homes and
+uses loopback ports 28979 for Mango and 28980 for Silver.
+
+    ./boron remote mango
+    ./boron remote silver
+
+The runner prints a private directory under `build/`. Retain it to
+recheck both ends with `./wl peer /private/remote-run` in Worldline.
+Each arm starts a host and one connected guest in separate JVMs. The
+host acknowledges each committed menu transfer by changing a block.
+Only the temporary worlds use the fixture's spawn and login settings.
+
+Mango feeds a chest with one iron ore through two BuildCraft 2.1.1
+pipes. A second pair sends one ore into the top of an unpowered IC2
+macerator. The host checks slot zero, the other slots and both pipes
+while the guest is present. Silver uses a direct chest deposit in the
+mixed 1.2.5 pack. One guest must take the chest ore and put it back
+with an empty cursor after each move. This check does not claim
+Logistics Pipes delivery, powered processing, multi-writer contention,
+public-network latency or graphics coverage.
 The [StationAPI travel study](docs/stalls.md#stationapi-travel-with-aero-december-29)
 covers a separate graphical client.

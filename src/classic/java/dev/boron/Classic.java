@@ -25,6 +25,7 @@ public final class Classic implements ClassFileTransformer {
         patches.put(client ? "ok" : "he",new ProviderPatch()::transform);
         if (!client) {
             patches.put("jb",new ProviderPatch()::transform);
+            if (!modded) patches.put("pk",new ForecastPatch()::transform);
             return;
         }
         patches.put("dr",new VisibilityPatch()::transform);

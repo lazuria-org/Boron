@@ -121,6 +121,15 @@ case ${1:-build} in
       java -cp "$work/tests:$work/boron.jar:$deps/*" dev.boron.MeshPatchTest "$WL_REFERENCE_JAR"
     fi
     "$sdk/experiment.sh" "$work/boron.jar" src/playtest/lab "$mode" "$2" "${3:-173}" ;;
+  remote)
+    [[ $# == 2 && ( $2 == mango || $2 == silver ) ]] || exit 2
+    report=$PWD/build/remote-$2-$(date -u +%Y%m%d-%H%M%S)-$$
+    echo "$report"
+    bash src/playtest/remote/run.sh "$work/boron.jar" "$2" "$report"
+    "${WORLDLINE:?Worldline checkout}/wl" peer "$report" --out "$report/report.json" ;;
+  frontier)
+    bash src/tools/dist.sh "$work" "$deps"
+    bash src/playtest/performance/frontier.sh ;;
   mango)
     root=${WORLDLINE:?worldline 3 location}
     report=$PWD/build/mango-$(date -u +%Y%m%d-%H%M%S)-$$

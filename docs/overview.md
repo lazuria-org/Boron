@@ -429,6 +429,27 @@ through new terrain, edits, packs and multiplayer remain outside the
 measurement. The live path has its own moving-camera and disconnect
 checks in Boron's docs/streaming.md.
 
+## Exploring new terrain on a dedicated server
+
+On an original overworld with Classic or bare Lazuria, Boron can
+calculate three height fields for the next adjacent chunk ahead of
+time. The server uses the result only if it has already finished and
+all inputs match. The game thread owns the world, lighting and block
+updates. The worker pool uses up to three threads and stays idle on
+JVMs with at most two available processors. Pack hosts, replacement
+generators and StationAPI keep their existing paths.
+
+Run `./boron frontier` with a private original server, Java 8 for the
+game and the distribution build dependencies. Across two routes and
+two seeds, median time per 32 new chunks fell by 37% to 50% in the
+first run and 50% to 61% on repeat. Each run compared the serialized
+output of 5,120 generator requests per arm and checked 3,264,000
+height samples against the original in the same JVM. All comparisons
+matched. One turning route had a higher worst batch, 151 ms against
+112 ms. On repeat the same route peaked at 84 ms against 156 ms.
+These measurements cover the generator. Server tick rate with players
+and complete populated world equality need separate checks.
+
 ## Pack boundaries
 
 The Mango route suite checks the pack’s transport pipes into chests and
@@ -451,3 +472,28 @@ reached a different slot and the horizontal routes dropped the item.
 Those outcomes also occurred in the control.
 Silver matched its two control launches across four fresh hosts. These
 checks do not install the distant renderer in either pack.
+
+### One connected guest
+
+Set `WORLDLINE` to the Worldline checkout and use the prepared pack
+inputs from the Boron README. From the Boron checkout run
+
+    ./boron remote mango
+    ./boron remote silver
+
+Each check starts two local JVMs per arm with disposable game data.
+The guest opens a chest, takes one ore, waits for server confirmation
+and returns it. Mango feeds the chest through two pipes. A separate
+pair of pipes must deliver a second ore into the top input of an
+unpowered macerator during the visit. Silver starts from a direct
+chest deposit. The judge requires both peers to see the same chest,
+four moves and no conservation violations. Keep the private run
+directory to check the logs again with `./wl peer` in Worldline.
+These runs cover one guest on loopback. A routed network, powered
+processing and simultaneous writers remain untested.
+
+On December 29, both packs passed with loader `f4df56f1` and the Aero
+test consumer on each peer. Both hosts per pack reported four moves
+and zero violations. The Mango machine received one ore in its input
+with the other slots and both pipes empty in both runs. Worldline
+rejected a copy of the record with the ore in another slot.

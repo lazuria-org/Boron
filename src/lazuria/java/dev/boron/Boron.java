@@ -50,8 +50,19 @@ public final class Boron implements Adapter {
                     install(context, ns, t.official, id, new RenderPatch(t,stock)::transform);
                 }
             }
-        } else install(context, ns, "jb", "secondary", new ProviderPatch()::transform);
+        } else {
+            install(context, ns, "jb", "secondary", new ProviderPatch()::transform);
+            if (stock(context.archives()) && knownNoise(context))
+                install(context, ns, "pk", "forecast", new ForecastPatch()::transform);
+        }
         System.out.println("BORON_READY " + (client ? "client" : "server"));
+    }
+
+    private static boolean knownNoise(AdapterContext c) {
+        return ForecastPatch.known(c.gameClassBytes("net/minecraft/unmapped/C_43697299"),
+                    "13e9f6ed6c3442815ad9f9d261e2d006b9815567ccba30c424315bca1b8465a3")
+            && ForecastPatch.known(c.gameClassBytes("net/minecraft/unmapped/C_64070979"),
+                    "9acad1c4938450b19f48d229a3689666396c27c5b90a0d03fc83a51779adcf4d");
     }
 
     private static void install(AdapterContext c, String ns, String owner, String id, ClassTransform patch) {
