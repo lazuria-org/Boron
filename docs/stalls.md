@@ -36,6 +36,40 @@ TSV files, pass markers, JFR and input manifests private.
 
     ./wl stalls A/scene12.tsv --repeat B/scene12.tsv --limit-ms 100
 
+### Follow-up and automatic capture
+
+A further 112 laps on the same route on December 29 used the StationAPI
+distribution with SHA-256 `3dfdf0bda787745a17a9a5de635270a24d790284e27de317d85f9c0fd8c9b9da`.
+Worldline read all 112 individual trace files. The 107,520 frames had no
+repeat at or above 100 ms. Lap 12 of F peaked at 28.68 ms. The original
+277.12 ms event remains unexplained. A zero increase on the original
+movement thread CPU counter is inconclusive at its sampling resolution.
+
+| Run | Frames | Median ms | p99 ms | Worst ms |
+| --- | ---: | ---: | ---: | ---: |
+| D | 42,240 | 3.69 | 13.00 | 52.42 |
+| E | 38,400 | 4.49 | 14.41 | 66.15 |
+| F | 26,880 | 3.92 | 13.68 | 77.18 |
+
+Run F also loaded `src/playtest/performance/FrameFlight.java` in the private
+Java 21 Playtest process. Compile it with ASM 9.10.1 on the class path,
+package the resulting classes with `Premain-Class: FrameFlight`, pass the
+agent with `-javaagent:` and expose its JAR to the same loader as
+`AeroClient`. Require both `PLAYTEST_STALL watching movement` and
+`PLAYTEST_STALL recording movement` before accepting the run.
+
+The agent watches the private driver's movement call. A movement taking
+at least 100 ms in a 960-frame lap triggers a JFR snapshot and a table
+of frame numbers, UTC end times, elapsed times and thread CPU times at
+the end of that lap, before the fixture halts the JVM. The recording
+retains up to 60 seconds and 64 MiB. Long render-only frames still need
+the ordinary frame trace. Run `bash src/playtest/performance/frame-flight.sh` on Linux or WSL
+with JDK 21 and the distribution dependencies. This calibrates the agent
+on a disposable driver that sleeps 140 ms at movement 162 and halts
+after one lap. The capture
+retained the sleep event and measured 140.52 ms. The agent ships in
+none of the distributions.
+
 ## Client experiment
 
 Eight fresh Windows JVMs ran the original client with LazuriaLoader.

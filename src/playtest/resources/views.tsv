@@ -1,3 +1,4 @@
 dev/boron/ChunkIndex#entrySet()Ljava/util/Set; hash-iteration:java/util/HashMap.entrySet	Returns the original view directly after disabling caching. Does not traverse the result.
 dev/boron/ChunkIndex#keySet()Ljava/util/Set; hash-iteration:java/util/HashMap.keySet	Returns the original view directly after disabling caching. Does not traverse the result.
 dev/boron/ChunkIndex#values()Ljava/util/Collection; hash-iteration:java/util/HashMap.values	Returns the original view directly after disabling caching. Does not traverse the result.
+dev/boron/Forecast#lambda$pool$1(Ljava/lang/Runnable;)Ljava/lang/Thread; thread:java/lang/Thread.<init>	Daemon workers only sample immutable stock noise into private arrays. The tick thread checks identity, shape and coordinates, copies a completed result or calls the same method itself, and owns all world writes. FrontierAudit compares every sampled value with the game.
