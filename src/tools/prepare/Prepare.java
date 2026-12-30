@@ -10,13 +10,25 @@ public final class Prepare {
     }
 
     // Ask the game to serialize the full chunk, including lights, entities and block entities.
-    private static byte[] snapshot(dj world,hi chunk) throws Exception {
-        iq tag=new iq();
-        mg.a(chunk,world,tag);
-        MessageDigest digest=MessageDigest.getInstance("SHA-256");
-        ByteArrayOutputStream bytes=new ByteArrayOutputStream();
-        ag.a(tag,(DataOutput)new DataOutputStream(bytes));
-        return digest.digest(bytes.toByteArray());
+    // One writer belongs to this offline run. Stream into the digest so neither
+    // verification pass has to buffer and then copy an entire serialized chunk.
+    private static final class Snapshot extends OutputStream {
+        private final MessageDigest digest;
+        private final DataOutputStream output=new DataOutputStream(this);
+
+        Snapshot() throws java.security.NoSuchAlgorithmException {
+            digest=MessageDigest.getInstance("SHA-256");
+        }
+
+        @Override public void write(int b) { digest.update((byte)b); }
+        @Override public void write(byte[] b,int off,int len) { digest.update(b,off,len); }
+
+        byte[] of(dj world,hi chunk) throws IOException {
+            iq tag=new iq();
+            mg.a(chunk,world,tag);
+            ag.a(tag,(DataOutput)output);
+            return digest.digest();
+        }
     }
 
     private static Area route(String[] args,int x,int z) {
@@ -30,6 +42,7 @@ public final class Prepare {
         if (area==null) area=args[2].equals("route") ? route(args,spawn.a,spawn.c) :
                 Area.square(spawn.a >> 4,spawn.c >> 4,radius);
         bl chunks=world.o();
+        Snapshot snapshot=new Snapshot();
         byte[][] expected=new byte[area.count][];
         for (int i=0;i<expected.length;i++) {
             int x=area.x(i),z=area.z(i);
@@ -43,7 +56,7 @@ public final class Prepare {
             check(chunks.a(x,z),"chunk evicted");
             hi chunk=chunks.b(x,z);
             if (area.interior(x,z)) check(chunk.n,"unfinished population at "+x+","+z);
-            expected[i]=snapshot(world,chunk);
+            expected[i]=snapshot.of(world,chunk);
         }
         world.a(true,null);
         storage.e();
@@ -58,7 +71,7 @@ public final class Prepare {
             int x=area.x(i),z=area.z(i);
             hi chunk=disk.a(world,x,z);
             check(chunk!=null && chunk.j==x && chunk.k==z &&
-                  Arrays.equals(expected[i],snapshot(world,chunk)),"failed readback at "+x+","+z);
+                  Arrays.equals(expected[i],snapshot.of(world,chunk)),"failed readback at "+x+","+z);
         }
         System.out.printf("seed=%d spawn=%d,%d %s verified=%d time=%d bounds=%d,%d..%d,%d%n",
             seed,spawn.a,spawn.c,area.description,expected.length,meta.f(),

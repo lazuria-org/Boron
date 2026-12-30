@@ -13,6 +13,13 @@ public final class SectorInput extends InflaterInputStream {
         super(source);
     }
 
+    // A private, already-read sector has an exact zlib extent. Hand that range directly
+    // to the JDK inflater. The empty source makes a truncated member fail at the boundary.
+    SectorInput(byte[] sector,int compressedLength) {
+        this(new java.io.ByteArrayInputStream(sector,0,0));
+        inf.setInput(sector,5,compressedLength);
+    }
+
     private boolean fillBlock() throws IOException {
         int n=super.read(block,0,block.length);
         if (n<0) return false;

@@ -5,6 +5,33 @@ inflater](reads.md), the [grouped writes](session.md) and the same
 save interval. The new path changes how the game obtains the compressed
 bytes of a stored chunk. It has no effect on generation or ownership.
 
+## Passing the exact compressed range to the inflater
+
+On December 29 the single-sector path began supplying the validated
+zlib member directly to the JDK inflater. The private array stays live
+until the stream closes. Input ends at the recorded payload length.
+The regression test truncates the member while leaving the missing
+checksum byte in the sector padding. The read must fail. Run
+`./boron chamber saves` to check the boundary and rewrite controls.
+
+A Java harness decoded 653 one-sector records from the disposable
+seed 777777 server route. It compared each output byte to the ordinary
+JDK decoder during 12 paired warmups. The next 40 pairs alternated
+order. Both arms included inflation and reads from memory. Neither
+arm included disk access, game logic, the NBT parser or network work.
+
+| JVM | Previous median | Direct median | Previous p95 | Direct p95 |
+| --- | ---: | ---: | ---: | ---: |
+| Java 8 | 95.89 ms | 91.30 ms | 133.17 ms | 130.01 ms |
+| Java 21 | 87.04 ms | 86.18 ms | 113.41 ms | 99.48 ms |
+
+On this busy WSL host a second JVM or a different file can produce a
+different tail. These results cannot predict tick latency. In separate
+boots the original game reader opened the saved regions from Classic
+control, agent and local installation and both StationAPI hosts. Each
+arm had 961 overworld slots and 622 Nether slots. Both StationAPI
+worlds also had 625 slots in their additional dimension.
+
 ## Scope
 
 A matching game class logs `BORON_SECTOR` alongside `BORON_REGION_READ`.

@@ -1,6 +1,5 @@
 package dev.boron;
 
-import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.io.RandomAccessFile;
@@ -25,6 +24,6 @@ public final class RegionReads {
             return null;
         }
         if (length!=SIZE-4) file.seek(offset+4+length);
-        return new DataInputStream(new SectorInput(new ByteArrayInputStream(block,5,length-1)));
+        return new DataInputStream(new SectorInput(block,length-1));
     }
 }

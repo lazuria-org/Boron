@@ -62,7 +62,10 @@ of 0 through 14. Both modes visit X then Z in ascending order, including
 one extra ring for population. The tool drains
 light updates without ticking the world and requires completed population
 inside the requested area. It asks the game to serialize each chunk into
-NBT and records a digest before saving. After closing region files it
+NBT and records a digest before saving. The same private writer streams
+each serialization directly to SHA-256 and retains only the 32-byte
+result per slot. This removes a growable NBT buffer and its full copy
+from both verification passes. After closing region files it
 checks the saved seed, spawn and zero clock, loads each slot directly
 from storage without generation, and compares the reserialized NBT. The
 ring is checked too. The game may also load chunks while selecting spawn.
@@ -76,6 +79,20 @@ Even spawn differed between starts with the same seed in this trial.
 A readback pass establishes preservation of what the generator produced
 on that run. It does not establish identical results for another order
 of exploration.
+
+### Why generation stays offline
+
+[Calcite](https://github.com/ellipog/calcite#readme) runs entity ticks
+on one thread and schedules chunk work separately. Its
+[pregeneration guide](https://github.com/ellipog/calcite/blob/main/docs/pregen.md)
+gives players priority, keeps task progress and explains how visit order
+affects decoration. Beta exposes shared state and mod callbacks while
+generating a chunk. Boron keeps the original order under one owner,
+bounds the requested route and moves the work before play. It does
+not resume partially prepared worlds or run a second generator beside
+the game. On [the measured route](streaming.md#separating-generation-from-rendering)
+this eliminated the observed generation calls. The next unexplored area
+can still stall.
 
 ## Route coverage
 
