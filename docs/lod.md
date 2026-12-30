@@ -28,6 +28,27 @@ synthetic search over algorithms and schedules. The search measures a
 different input size and distribution. It cannot choose a production plan
 by itself.
 
+## Crossing the Java boundary
+
+`./boron bench lod 173` also checks three layouts on Java 8. The
+reference comes from the same private fixture as the native study.
+Every iteration must produce the same 212,500 bytes for 53,125 rows.
+Each arm reuses its buffers. The packed arm includes conversion to
+words. The JNI arm copies 850,000 input bytes into a direct buffer,
+calls the C reduction once and copies the result back to the JVM.
+The driver rotates the order for 90 warmups and 120 timed rounds.
+
+| Layout | Median | p95 |
+| --- | ---: | ---: |
+| Java bytes | 493 µs | 1,183 µs |
+| Java packed words | 642 µs | 2,504 µs |
+| C through JNI | 226 µs | 1,411 µs |
+
+On this busy Linux x64 host the batch median favored C. The p95
+did not improve over the byte layout. A complete batch also differs
+from a live frame with a few dirty regions. The C kernel stays in
+Playtest. None of the three distributions requires a native library.
+
 ## What is preserved
 
 [Surface.java](../src/playtest/performance/lod/Surface.java) reads only

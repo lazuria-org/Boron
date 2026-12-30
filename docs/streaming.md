@@ -2,7 +2,7 @@
 
 The stock Classic and Lazuria clients can retain a coarse view behind
 the ordinary renderer. A long view is possible where the player has
-already explored. A freshly joined client has no distant map. Block
+already explored. A new network connection has no distant map. Block
 updates, game logic, view distance, packets and server work are unchanged.
 
 ## Ownership
@@ -14,8 +14,8 @@ updates, game logic, view distance, packets and server work are unchanged.
 - A result must still own its section when the render thread publishes it.
   A column enters the distant pass only after its last published section
   retires. Rebuilding withdraws an older sample even when the replacement
-  job subsequently fails. Reload, world switch and disconnect clear the
-  scene. A later server change outside the received area cannot be known
+  job subsequently fails. Reload, world switch and disconnect release
+  the active scene. Changes outside the received area cannot be known
   before the client sees that column again.
 - Sections have eight vertical layers. The live table holds at most 2,048
   columns. Each of 65 by 65 signed, tagged slots owns up to 8 by 8 chunks.
@@ -26,7 +26,8 @@ updates, game logic, view distance, packets and server work are unchanged.
   This excludes JVM objects, active sections, staging, driver overhead
   and the close mesh. The texture buffer is allocated on first use.
   The render thread copies at most eight regions (34,880 bytes) per
-  frame. This bounds the submitted data volume, without a time guarantee.
+  frame. Adjacent queued slots share an upload. The budget counts pages
+  regardless of how many calls the driver receives.
 - From 544 to 760 blocks to the region center the shader blends height,
   texture coordinates and tint toward the per-chunk peak. At 768 blocks
   submission switches to one cell per chunk. The outer fade ends at
@@ -38,9 +39,34 @@ updates, game logic, view distance, packets and server work are unchanged.
 The path requires the stock compact renderer, linear fog and sufficient
 texture buffer space. The game supplies the atlas and the fog color.
 The private capture from [the reduction study](lod.md) is never a game
-input. The product neither queries a chunk provider nor writes a map.
+input. The product never asks the provider for an extra chunk.
 A modded provider or StationAPI retains control of its terrain. The
 private Classic overlay must be rebuilt once to include the client hook.
+
+## Reopening a local save
+
+At a world change the client recognizes only the stock singleplayer world
+and region store. It reads one file per dimension under the save's
+`data/boron-horizon-<dimension>.bin`. The file contains the format, seed,
+dimension, occupied regions, coverage masks, observed samples and CRC32.
+The upper bound is 4,225 regions or 17373224 bytes. A failed read,
+inconsistent mask, colliding region, truncated file or failed checksum
+discards the entire snapshot. CRC32 detects accidental corruption.
+
+A scene with changes flushes its remaining columns on teardown. It
+writes a temporary file and requests an atomic replacement. Unsupported
+storage can leave the last good snapshot in place. A renderer reset
+clears the visible scene. The next world bind can restore the snapshot.
+The game never uses it for physics, inventory, terrain generation or
+progress. With the world closed, removing this one file clears the view.
+
+In a fresh desktop test home, drive 128 blocks, retire the scene and
+copy the disposable world into a second fresh home. Start the same
+stream driver with `-Dscene.resume=true`. The second JVM must restore
+visible history before travel. The reset control must still match.
+The December 29 Lazuria run restored 20 regions. Switching off the
+pass changed 96,784 pixels before travel and zero after reset. The
+guest test disconnected cleanly with no local history marker.
 
 ## Reproduce
 
@@ -126,6 +152,25 @@ guest changed 48,463. The paired controls were stable. The Lazuria
 stationary replay matched all three control image checksums on both
 the legacy and current LWJGL paths. The legacy path exercises typed
 vertex pointers when a deferred list returns to the game.
+
+### Coalesced uploads
+
+On the same RTX 4060 the December 29 recording replay gave these results.
+The visible difference compares a pass to its disabled control. The outer
+band test removes only the last 16 chunks. It checks reach, not quality.
+
+| Radius in chunks | Pages | Upload calls | Frames to drain | Changed pixels | Outer band |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 128 | 1,018 | 161 | 128 | 348,449 | 2,587 |
+| 256 | 4,090 | 577 | 512 | 358,771 | 398 |
+
+The earlier single-page uploads changed the same pixel counts. In one
+256-chunk resident rotation the median frame took 1.93 ms with the pass
+and 1.58 ms without. This fixture replays known samples. It excludes
+world generation, loading new terrain, a live pack and remote players.
+The Classic agent and JarMod travel tests both changed 92,578 pixels,
+with zero unstable or post-reset pixels. Their worst frames reached
+169 and 152 ms under load.
 
 ## Separating generation from rendering
 

@@ -387,9 +387,12 @@ number of simulated chunks changes.
 
 The view uses the last observed heights, atlas tiles and lighting.
 Distant water, foliage and shadows can look different. A changed column
-updates when the client sees it again. Reloading the renderer, leaving
-a world or disconnecting clears the history. There is no map file to
-install. No extra mod or command-line option is required.
+updates when the client sees it again. A local world saves this view in
+its own `data/boron-horizon-<dimension>.bin` file. Reopening the world
+can restore it. If the landscape changed while Boron was absent, close
+the game and remove that file to forget the old view. The world remains
+playable without it. Multiplayer history stays in memory and disappears
+on disconnect. No extra mod or command-line option is required.
 
 The pass requires the stock compact path and a texture buffer of at
 least 4,605,250 entries. StationAPI and modded terrain keep their own

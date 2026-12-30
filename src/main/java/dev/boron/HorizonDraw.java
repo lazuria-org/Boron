@@ -15,7 +15,7 @@ import static org.lwjgl.opengl.GL31.*;
 final class HorizonDraw {
     private static final int LIMIT=HorizonMap.LIMIT, WORDS=HorizonMap.WORDS;
     private static final int BUDGET=8;
-    private final IntBuffer staging=BufferUtils.createIntBuffer(WORDS);
+    private final IntBuffer staging=BufferUtils.createIntBuffer(WORDS*BUDGET);
     private final IntBuffer starts=BufferUtils.createIntBuffer(LIMIT);
     private final IntBuffer lengths=BufferUtils.createIntBuffer(LIMIT);
     private final HorizonMap.Region[] resident=new HorizonMap.Region[LIMIT];
@@ -25,7 +25,7 @@ final class HorizonDraw {
     private final double[] planes=new double[16];
     private final HorizonMap map;
     private int buffer, texture, program, origin, fraction, cutoff, residents;
-    long draws, cells, bytes;
+    long draws, cells, bytes, transfers;
     boolean failed;
 
     HorizonDraw(HorizonMap map) { this.map=map; }
@@ -108,18 +108,26 @@ final class HorizonDraw {
     }
 
     private void upload() {
-        for (int j=0;j<BUDGET;j++) {
+        // Adjacent pages share a single driver call. Never include a skipped or stale page.
+        int left=BUDGET;
+        while (left>0 && map.pending()!=0) {
             HorizonMap.Region r=map.take();
-            if (r==null) break;
+            int first=r.slot;
             staging.clear();
-            staging.put(r.data).flip();
-            glBufferSubData(GL_TEXTURE_BUFFER,4L*r.slot*WORDS,staging);
-            if (!uploaded[r.slot]) {
-                resident[residents++]=r;
-                uploaded[r.slot]=true;
+            for (;;) {
+                staging.put(r.data);
+                if (!uploaded[r.slot]) {
+                    resident[residents++]=r;
+                    uploaded[r.slot]=true;
+                }
+                map.uploads++;
+                if (--left==0 || !map.nextSlot(r.slot+1)) break;
+                r=map.take();
             }
-            map.uploads++;
-            bytes+=4L*WORDS;
+            staging.flip();
+            bytes+=4L*staging.remaining();
+            glBufferSubData(GL_TEXTURE_BUFFER,4L*first*WORDS,staging);
+            transfers++;
         }
     }
 

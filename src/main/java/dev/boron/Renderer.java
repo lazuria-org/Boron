@@ -25,6 +25,8 @@ public final class Renderer {
     private static final int QUEUED_BYTES = 24*1024*1024;
     private static final ThreadLocal<int[]> QUEUE = ThreadLocal.withInitial(() -> new int[4096]);
     private static Scene scene;
+    private static HorizonCache cache;
+    private static HorizonMap restored;
     private static DeferredLists deferred;
     // The group hook is bound once per game classloader and survives terrain reloads.
     private static boolean grouped;
@@ -58,7 +60,8 @@ public final class Renderer {
             workers.allowCoreThreadTimeOut(true);
             buffers.start(stock);
             if (stock && buffers.batch.linked()) deferred=new DeferredLists();
-            history=stock && buffers.batch.linked() ? new HorizonMap() : null;
+            history=stock && buffers.batch.linked() ? (restored==null ? new HorizonMap() : restored) : null;
+            restored=null;
             horizon=history==null ? null : new HorizonDraw(history);
         }
 
@@ -211,9 +214,20 @@ public final class Renderer {
 
     public static String stats() { return scene==null ? "inactive" : scene.stats(); }
 
+    public static void world(Object world) {
+        reset();
+        cache=HorizonCache.local(world);
+        restored=cache==null ? null : cache.read();
+        if (restored!=null) System.out.println("BORON_HISTORY restored="+restored.used);
+    }
+
     public static void reset() {
         if (scene!=null) {
             System.out.println("BORON_RESET "+scene.stats());
+            if (cache!=null && scene.history!=null && scene.history.revisions!=0) {
+                scene.history.finish();
+                cache.write(scene.history);
+            }
             scene.close();
             scene = null;
         }

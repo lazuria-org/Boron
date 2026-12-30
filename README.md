@@ -54,7 +54,8 @@ loader requirements, tested combinations and activation checks.
   eligible geometry in display lists until the original path needs it.
 - On the stock compact path, [distant terrain](docs/streaming.md) summarizes
   surfaces already seen in this world. A server supplies the same chunks
-  as before. The client retains no map across worlds or connections.
+  as before. Local worlds can restore their own visual history. Online
+  sessions start empty and discard the map on disconnect.
 - The indexed path works on a compatible OpenGL 3.2 context. The compact
   path has additional [driver requirements](docs/renderer.md). A renderer
   supplied by another mod retains control of its custom sections.

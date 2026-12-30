@@ -5,7 +5,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Session-local summaries of top faces actually submitted by the client.
+ * Summaries of top faces actually submitted by the client.
  * Never asks a provider for a chunk. Empty cells stay empty, including on a server.
  */
 final class HorizonMap {
@@ -91,6 +91,32 @@ final class HorizonMap {
     }
 
     int pending() { return dirty.size(); }
+
+    boolean nextSlot(int slot) {
+        return !dirty.isEmpty() && dirty.peek().slot==slot;
+    }
+
+    Region occupied(int slot) {
+        Region r=ring[slot];
+        return r==null || r.known==0 ? null : r;
+    }
+
+    boolean restore(Region r) {
+        if (ring[r.slot]!=null) return false;
+        ring[r.slot]=r;
+        used++;
+        queue(r);
+        return true;
+    }
+
+    // Called once when retiring a scene, after the final draw.
+    void finish() {
+        for (Map.Entry<Long,Column> e:active.entrySet()) {
+            long key=e.getKey();
+            remember((int)(key>>32),(int)key,e.getValue());
+        }
+        active.clear();
+    }
 
     Region take() {
         Region r=dirty.poll();

@@ -172,7 +172,10 @@ final class RenderPatch implements Opcodes {
         MethodNode set=method(c,"m_04848709","(Lnet/minecraft/unmapped/C_64041439;Ljava/lang/String;Lnet/minecraft/unmapped/C_40996800;)V");
         if (set==null) set=method(c,"a","(Lfd;Ljava/lang/String;Lgs;)V");
         if (set==null) return false;
-        set.instructions.insert(call("reset","()V"));
+        InsnList enter=new InsnList();
+        enter.add(new VarInsnNode(ALOAD,1));
+        enter.add(call("world","(Ljava/lang/Object;)V"));
+        set.instructions.insert(enter);
         return true;
     }
 
