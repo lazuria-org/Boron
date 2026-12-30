@@ -439,6 +439,13 @@ updates. The worker pool uses up to three threads and stays idle on
 JVMs with at most two available processors. Pack hosts, replacement
 generators and StationAPI keep their existing paths.
 
+Classic uses 1,024 independent tables for the stock server's pending
+block updates. The server still chooses the order and timing with its
+original priority queue. The hash method and the membership set are
+each restricted to the reviewed game class. The installer overlay
+and the startup agent use the same changes. The client, Lazuria and
+StationAPI keep their original scheduling paths.
+
 Run `./boron frontier` with a private original server, Java 8 for the
 game and the distribution build dependencies. Across two routes and
 two seeds, median time per 32 new chunks fell by 37% to 50% in the
@@ -520,6 +527,37 @@ route with Classic and Flight Recorder under two collectors. In this
 run, switching from Serial GC to G1 reduced the maximum from 336 to
 130 ms while p99 increased from 92 to 121 ms. Measure the actual
 workload before changing the collector.
+
+### Scheduled update follow-up
+
+The December 30 repeat used the same seed and routes. With fifty
+guests travelling together, Classic sustained 19.97 TPS. With
+everyone exploring separately, the previous Classic took 97.21
+seconds and the new build took 81.87 seconds. That raised the
+effective rate from 3.29 to 3.91 TPS.
+
+The original server ran at 2.05 TPS on the separate routes in the
+final pair. Its slowest tick took 4,033 ms.
+
+| Separate routes | Previous Classic | Updated Classic |
+| --- | ---: | ---: |
+| Tick 240 | 2,471 ms | 488 ms |
+| Slowest tick | 2,471 ms | 707 ms |
+| p99 | 778 ms | 532 ms |
+| Ticks at least 50 ms | 318 of 320 | 314 of 320 |
+
+Both builds generated the same 13,000 fresh coordinates. The
+largest remaining spike coincided with 364 new chunks in one tick.
+The server still falls well short of 20 TPS on separate routes.
+These single-run comparisons measure local travel on Java 8. They
+do not establish a capacity for a live modpack.
+
+The separate `./boron frontier` check exercises 66,048 pending
+updates. The original server, the Classic agent and the local
+installer overlay produced identical ordered coordinates, block
+IDs and deadlines after a change of world time. This check covers
+the tested queue operations. It does not establish a player limit
+or equivalence across modpacks.
 
 ## Pack boundaries
 

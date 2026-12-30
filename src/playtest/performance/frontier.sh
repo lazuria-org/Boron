@@ -11,7 +11,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/frontier.XXXXXXXX")
 trap 'rm -rf -- "$work"' EXIT
 printf '%s  %s\n' 033a127e4a25a60b038f15369c89305a3d53752242a1cff11ae964954e79ba4d "$server" | sha256sum --quiet -c -
 "$vm" -version 2>&1 | grep 'version "1\.8\.'
-javac -Xlint:all,-options -Werror --release 8 -proc:none -cp "$server:$jar:$asm" -d "$work/classes" "$src"/{Frontier,FrontierAudit}.java
+javac -Xlint:all,-options -Werror --release 8 -proc:none -cp "$server:$jar:$asm" -d "$work/classes" "$src"/{Frontier,FrontierAudit,ScheduledTest,ScheduledMembershipTest}.java
 printf 'Premain-Class: FrontierAudit\n' >"$work/manifest"
 jar --create --date=2000-01-01T00:00:00Z --file "$work/audit.jar" --manifest "$work/manifest" -C "$work/classes" .
 sha256sum "$server" "$jar" "$vm" "$asm" "$work/audit.jar"
@@ -47,3 +47,26 @@ for seed in 173 -173;do
   done
   run world "$seed" audit
 done
+"$vm" -cp "$work/classes:$jar" ScheduledMembershipTest
+"$vm" -jar "$jar" prepare "$work/overlay.jar" "$server" >install.log
+grep -Fxq 'BORON_SCHEDULE ki' install.log
+grep -Fxq 'BORON_MEMBERSHIP dj' install.log
+for arm in control candidate overlay;do
+    args=()
+    classpath="$work/classes:$server"
+    if [[ $arm == overlay ]];then classpath="$work/overlay.jar:$classpath";fi
+    if [[ $arm == candidate ]];then args+=("-javaagent:$jar=server");fi
+    "$vm" -XX:ActiveProcessorCount=6 "${args[@]}" -cp "$classpath" ScheduledTest "$work/updates-$arm" "$work/order-$arm" >"scheduled-$arm"
+    expected=dev.boron.ScheduledSet
+    if [[ $arm == control ]];then expected=java.util.HashSet;fi
+    grep -Fxq "MEMBERS $expected" "scheduled-$arm"
+done
+grep -Fxq 'BORON_SCHEDULE ki' scheduled-candidate
+grep -Fxq 'BORON_MEMBERSHIP dj' scheduled-candidate
+cmp order-control order-candidate
+cmp order-control order-overlay
+cmp <(grep '^BUCKET_KEYS ' scheduled-candidate) <(grep '^BUCKET_KEYS ' scheduled-overlay)
+before=$(awk '$1=="BUCKET_KEYS" {print $2}' scheduled-control)
+after=$(awk '$1=="BUCKET_KEYS" {print $2}' scheduled-candidate)
+[[ $after -eq 66048 && $after -gt $before ]]
+echo "Matched 66048 scheduled updates, distinct hashes $before -> $after"

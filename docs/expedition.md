@@ -224,6 +224,229 @@ changed coordinate, a discarded lighting queue, a missing save or
 a mismatched profile digest. Replaying both earlier default runs
 produced byte-identical reports.
 
+## Scheduled updates under load
+
+The stock server keeps pending block updates in a membership set and
+a separate ordered queue. Many distinct coordinates had the same hash.
+A table expansion on the server thread could then spend seconds
+redistributing crowded buckets. Classic now mixes all four identity
+fields using 32-bit arithmetic. The deadline and insertion sequence
+remain outside that hash. Membership checks use 1,024 independent
+tables with linear probing. Each table grows on its own, with
+staggered thresholds between 50% and 75% occupancy. On removal, the
+set reinserts the remainder of the collision cluster. Equality still
+comes from the game. The game's original ordered queue alone
+determines the deadline and order of execution.
+
+The membership iterator takes a snapshot of the references when
+the server changes the world time. This costs temporary memory
+proportional to the number of pending entries. Its traversal order
+can differ from the old set. A timer change is part of the paired
+check below. No iteration of that set determines which tick runs
+next.
+
+The adapter checks the exact bytes of the original dedicated server
+entry and world classes before replacing their respective methods
+or constructor calls. The patch skips the client and recognized
+modded hosts. Run `./boron frontier` with the
+usual private server inputs. The fixture checks 66,048 updates in
+the actual world collections, attempts duplicate insertions with
+different deadlines, changes the world time, drains the ordered queue
+and removes each entry using another object with the same key.
+The agent and the installer overlay must reproduce the original byte
+stream of coordinates, IDs and deadlines. The fixture checks hash
+distribution separately. It saw 4,096 distinct hashes on the original
+and 66,048 on Classic. Other coordinate sets can still collide.
+
+### December 30 hash-only measurement
+
+The previous tables describe the December 29 build. First we changed
+only the entry hash, keeping the game's own membership set. For this run,
+`./boron expedition 50` used the same seed, Java 8u514, heap, six
+visible processors, view distance, pacing and routes. The Classic
+artifact had SHA-256
+`dfc7986fe77d8d782fd49ddecffd53cb513b96e3c650cef1399758bd6538a9b1`.
+The timing comparison below uses the standard meter
+without Flight Recorder. Each pair shows original / updated Classic.
+
+| Route | New chunks | TPS | p95 in ms | p99 in ms | Worst in ms | Ticks ≥ 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Together | 260 | 19.85 / 19.97 | 44.1 / 33.9 | 138.7 / 68.2 | 193.6 / 129.8 | 13 / 9 |
+| Separate | 13,000 | 2.05 / 3.72 | 799.8 / 421.4 | 1,754.2 / 672.2 | 4,333.5 / 987.8 | 319 / 314 |
+
+Worldline accepted both pairs. All fifty clients received terrain
+packets, completed each position update without a correction and
+visited the same fresh chunk coordinates within each pair. The
+dispersed routes took 156.46 / 86.07 seconds. The slowest tick was
+still at index 240. The candidate spent 815 ms of main thread CPU
+in that tick. The associated measurement window included 104 ms of
+collection time.
+
+To isolate the change, a third run used the previous Classic artifact
+(`e9a6febad5eb20cac1b9e0c6ae49cf55f736b29168ab5dcde68125463b64e420`)
+with the identical meter JAR, original server and JVM settings. This
+was a separate replay of the dispersed route after the pair. All
+fifty guests finished without corrections. Its 13,000 fresh chunk
+coordinates matched those of the candidate. It took 97.21 seconds
+at 3.29 TPS. The p99 was 777.7 ms and the maximum was 2,470.7 ms at
+tick 240. Compared with that run, the updated Classic achieved 12.9%
+higher TPS and a 60.0% lower maximum. The earlier 3.80 s observation
+illustrates the variability of peaks across runs.
+
+The 20 TPS target allows 16 seconds for the full 320 ticks. The
+hash-only build would need a further 5.38 times the measured rate.
+This result covers one run per arm on a local JVM, with the same
+limitations as the December 29 tests.
+
+### December 30 independent table measurements
+
+The final build also partitions the membership set. Its Classic
+SHA-256 is `8401d33e44926a796bacc8e3c6ca1c4e39ac069a9269b519aa31e36e2f57abc2`.
+The Java 8 server, seed, number of players, view distance and
+movement rate stayed fixed. The comparison used the standard
+meter with no flight recording. The original server and Classic
+each ran in a fresh world, with the same newly generated positions
+in each pair.
+
+| Build on separate routes | TPS | Elapsed | p99 | Tick 240 | Maximum | Ticks ≥ 50 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Original | 2.05 | 155.86 s | 1,643.4 ms | 4,032.5 ms | 4,032.5 ms | 319 |
+| Previous Classic | 3.29 | 97.21 s | 777.7 ms | 2,470.7 ms | 2,470.7 ms | 318 |
+| Entry hash only | 3.72 | 86.07 s | 672.2 ms | 987.8 ms | 987.8 ms | 314 |
+| Entry hash and independent tables | 3.91 | 81.87 s | 532.3 ms | 487.8 ms | 706.5 ms | 314 |
+
+The 50-player script now checks both server transformations in the
+candidate trace. A replay of the four logs passed these checks.
+Deleting either witness from the dispersed trace caused rejection.
+
+The final pair and the earlier Classic replays each covered 13,000
+new chunks. The previous and hash-only rows above reuse the earlier
+measurements, once per build. The rebuilt meter JAR had new archive
+timestamps. Every class and the manifest matched the earlier meter
+byte for byte. On the other route the group generated
+260 chunks together at 19.92 / 19.97 TPS on the original / final
+Classic pair. All guests finished without position corrections.
+
+The final trip's slowest tick shifted to index 7, when 364 fresh
+chunks were generated. An earlier trial with this build also peaked
+at index 7, taking 734.0 ms. On the final trip the 120 ticks that
+generated 26 chunks apiece still averaged 201.8 ms. Main thread CPU
+time alone reached 70.64 seconds, over four times the complete wall
+time budget. The trip would have to run 5.12 times as fast to meet
+20 TPS. No world work was skipped or moved beyond the timed route.
+
+The test checks one million seeded membership operations against
+a standard Java set. It also exercises deletion from a 512-key
+collision cluster, iterator removal, clearing and reuse. The queue
+test compares every drained entry byte for byte, separately from
+these generic set checks.
+
+### Where the time went
+
+With the final Classic archive, 313 of 320 measured ticks generated
+terrain. Every one took at least 50 ms. Their combined duration was
+79.22 seconds. The other seven ticks took a combined 0.33 seconds.
+Removing the single longest pause would leave the throughput problem
+largely unchanged.
+
+A separate replay timed method calls on the server thread and
+recorded a Java Flight Recorder profile. All fifty guests finished
+and the 13,000 generated coordinates matched. The 320 tick calls
+took 91.87 seconds with this instrumentation. The categories below
+include their callees. In particular, handling a player's movement
+can trigger synchronous generation.
+
+| Timed phase | Calls | Seconds | Included in |
+| --- | ---: | ---: | --- |
+| Handling network events | 320 | 44.62 | Server ticks |
+| Generating base terrain | 13,000 | 11.72 | Handling network events |
+| Populating terrain | 12,000 | 17.18 | Handling network events |
+| World ticks | 320 | 23.85 | Server ticks |
+| Random block updates | 320 | 14.12 | World ticks |
+| Processing scheduled updates | 320 | 0.49 | World ticks |
+| Lighting | 36,352 | 18.94 | Server ticks |
+
+The scheduled update timer covers processing the queue. Adding
+entries also takes time during population. The paired TPS table
+uses the regular observer without these timers.
+
+A separate diagnostic held all fifty guests at the prepared starts
+while continuing to send positions. It produced zero new chunks,
+took 16.47 seconds and used 11.10 seconds in the random block update
+phase alone. This control is excluded from the travel comparison.
+
+Three experimental provider indexes were discarded. Neither a larger
+direct cache, a primitive table with collision probing nor a smaller
+neighbourhood cache established a travel improvement. With diagnostic
+timers and Flight Recorder, the last two spent 23.7 to 24.4 seconds in
+world ticks and 19.4 to 21.7 seconds in lighting across the trip.
+Terrain generation and population added roughly 28 seconds within the
+network processing phase. Do not add those times a second time to
+network processing. These runs help locate work and have different
+instrumentation from the published timing pair.
+
+A fourth trial cached the answers to chunk presence checks, including
+misses, in a separate table. It passed a comparison with the original
+map. On the same 50 routes the regular observer measured 89.05 seconds,
+a p99 of 539.7 ms and a maximum of 718.0 ms. The existing build had
+already completed in 81.87 and 83.17 seconds. This extra table did
+not earn a place in the distribution.
+
+### Compressing outgoing terrain
+
+In another diagnostic replay we timed the call to the Java compressor
+inside the stock map chunk packet. All 40,078 calls during travel ran
+on the main thread. They consumed 13.27 seconds. This time overlaps
+the phases above. Full chunks accounted for 15,730 calls and 10.69
+seconds. The observer counted the compressed payload before framing.
+It did not measure the bandwidth of the entire connection.
+
+We tried replacing only compression of 81,920-byte inputs. The Java
+trials reused a compressor per thread. The native trial used the
+existing save lab's JNI bridge to libdeflate on Linux. For each
+codec, 1,024 generated full-size payloads decoded byte for byte
+through Java 8. Those checks are separate from the 50-player
+travel runs. The travel observer checks positions, corrections and
+terrain delivery without comparing every received block.
+
+| Trial | Full packets | Mean compressed bytes per full packet | Full packet compression | Trip |
+| --- | ---: | ---: | ---: | ---: |
+| Original codec | 15,730 | 2,856 | 10.69 s | 86.10 s |
+| Java level 1 | 15,642 | 4,353 | 2.95 s | 72.76 s |
+| Java level 4 | 15,636 | 3,655 | 6.42 s | 90.85 s |
+| Native level 6 | 15,792 | 2,898 | 4.59 s | 86.37 s |
+
+Each trial used the scheduled update changes, Java 8, the 50
+separate routes and the same 13,000 fresh coordinates. Packet counts
+and time in other phases varied. These single runs with extra timers
+cannot isolate an end-to-end speedup. The fastest Java setting cost
+52% more bytes per full packet. Level 4 still cost 28% more.
+
+A separate 96-tick check used two guests. For all 427 observed
+outgoing terrain packets, the main thread read the payload or its
+length first. The median delay after packet construction was 2.58
+microseconds and p95 was 13.74 microseconds. Moving compression to
+another thread at that point would leave little time before the
+first consumer needs the result.
+
+Native level 6 reduced full packet compression time by 57% in
+this comparison and added 1.5% to the mean size. It showed no
+improvement over the original codec on total elapsed time.
+Classic retains the original packet compressor. None of the
+three trials added a runtime dependency to the distribution.
+
+### What the current build still needs
+
+Fifty separate routes at the requested pace require an average
+of 812.5 fresh chunks per second. Classic sustained 158.8 in the
+regular paired run. Generating and populating terrain, processing
+lighting and ticking the world each need attention. The game shares
+mutable state across these phases. Any parallel work has to show
+that the resulting blocks, lighting, pending updates and execution
+order still match. A match on coordinates alone cannot establish
+that. No experiment here changes the host tick order or the distance
+travelled by each guest.
+
 ## Routed inventories
 
 Set up the Silver pack inputs listed in the README. Use a built

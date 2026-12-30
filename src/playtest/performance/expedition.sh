@@ -46,6 +46,10 @@ run() (
     timeout -k 6 900 "$vm" -XX:ActiveProcessorCount=6 "${collector[@]}" "${heap[@]}" -Duser.home="$home" \
         "${args[@]}" "-javaagent:$work/meter.jar" -cp "$work/meter.jar:$server:$asm" Expedition "$players" "$length" "$seed" "$path" </dev/null >"$trace" 2>&1 || { tail -18 "$trace";exit 1; }
     if grep -E 'aborting lighting|\[SEVERE\]|AssertionError|Exception in thread' "$trace";then exit 1;fi
+    if [[ $profile == 50 && $arm == candidate ]];then
+        grep -Fxq 'BORON_MEMBERSHIP dj' "$trace"
+        grep -Fxq 'BORON_SCHEDULE ki' "$trace"
+    fi
     echo "$arm $players $seed"
     grep -E '^(GUEST |EXPEDITION |TIME |ROUTE )' "$trace"
     grep -Fxq 'EXPEDITION saved' "$trace"

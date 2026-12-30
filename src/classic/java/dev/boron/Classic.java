@@ -19,13 +19,20 @@ public final class Classic implements ClassFileTransformer {
         if (!modded) {
             SessionPatch session=new SessionPatch();
             patches.put(client ? "fm" : "dq",session::transform);
-            patches.put(client ? "fd" : "dj",(name,bytes) -> session.world(name,bytes,client ? "ok" : "he"));
+            patches.put(client ? "fd" : "dj",(name,bytes) -> {
+                byte[] indexed = client ? null : ScheduledPatch.membership(name,bytes);
+                byte[] scoped = session.world(name,indexed == null ? bytes : indexed,client ? "ok" : "he");
+                return scoped == null ? indexed : scoped;
+            });
         }
         patches.put(client ? "qj" : "jx",new RegionPatch(client ? "hz" : "fh")::transform);
         patches.put(client ? "ok" : "he",new ProviderPatch()::transform);
         if (!client) {
             patches.put("jb",new ProviderPatch()::transform);
-            if (!modded) patches.put("pk",new ForecastPatch()::transform);
+            if (!modded) {
+                patches.put("pk",new ForecastPatch()::transform);
+                patches.put("ki",new ScheduledPatch()::transform);
+            }
             return;
         }
         patches.put("dr",new VisibilityPatch()::transform);
