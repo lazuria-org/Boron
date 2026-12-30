@@ -443,7 +443,11 @@ On December 29, 2026, we tested the same Boron JAR with Java 8 and
 two revisions of LazuriaLoader, `920cb8f2` and `f4df56f1`. Both passed
 the two pack suites. Mango matched all 12 routes at 240 ticks
 and the first observed transfer tick in both solo and both hosted pairs.
-The routes cover a chest and an IndustrialCraft macerator from six sides.
-Matching includes the original machine's rejection of unsuitable inputs.
+The routes cover a chest and an unpowered macerator from six sides.
+In a further run with Aero and the per-tick observer, all 48 paired
+outcomes and arrival times matched. The chest accepted all six inputs.
+Only the top route reached the machine's input slot. The bottom route
+reached a different slot and the horizontal routes dropped the item.
+Those outcomes also occurred in the control.
 Silver matched its two control launches across four fresh hosts. These
 checks do not install the distant renderer in either pack.
