@@ -211,6 +211,11 @@ If Worldline completes an arm with an unresolved verdict, Boron still
 collects the other arm for diagnosis. A change in the first observed
 arrival tick also returns unresolved, even when delivery agrees at 240
 ticks. Inspect the per-arm .first and .delivery files alongside the logs.
+Worldline now observes the host every game tick. It writes the paired
+report to `matrix.json` and checks that the only additional input is
+the candidate JAR. To recheck both arms without launching the game,
+run `./wl routes mango --matrix /absolute/path/to/mango-report` from
+the Worldline checkout. Keep the raw observations and both manifests.
 The Silver host checks the specific ModLoader provider, the loaded mod list
 and the list/save/stop lifecycle in ABBA order. These jobs use the loopback
 ports 28973 and 28974 and must run once per pack at a time.
@@ -219,7 +224,25 @@ On 2026-12-29 the prepared Mango Volume 3 and mixed Silver fixtures
 passed on Java 8 with LazuriaLoader `920cb8f2` and `f4df56f1` and the Worldline
 route runner from `5e50607`. Both runners request the raw host console
 so the automated checks can read the original mod messages. Normal
-interactive startup is unchanged. Mango matched all 12 deliveries and
+interactive startup is unchanged. Mango matched all 12 outcomes and
 first observed ticks in each of four paired runs per revision. Silver
 matched both controls in four host starts per revision. These results apply to the prepared
 inputs. No guest joined the pack hosts.
+
+A separate run combined the `f4df56f1` loader with Aero's disposable
+pack consumer (`9c6797a`), Boron (`f8f5007`) and the Worldline host
+tick probe (`e4c6034`). The only difference between the paired manifests
+was Boron. Every Mango process verified 32 animated poses in five CPU
+batches. The four paired runs matched on all 48 outcomes and observed
+arrival times. In each run the six chest inputs stored their items.
+Only the top face delivered to the unpowered macerator's input slot.
+The bottom face reached another slot and the four horizontal routes
+ejected the item, consistently with the reference. These runs cover
+BuildCraft pipes, without Logistics Pipes or a connected guest.
+
+With the same Aero consumer, all four Silver hosts completed the
+list, save and stop sequence. Each logged the Aero witness once and
+reported zero conservation violations. No items were routed in this
+fixture. It checks startup and shutdown only.
+The [StationAPI travel study](docs/stalls.md#stationapi-travel-with-aero-december-29)
+covers a separate graphical client.

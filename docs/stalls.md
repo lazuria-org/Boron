@@ -9,6 +9,33 @@ world. In a remote game the host owns the world. Neither experiment
 establishes the cause of a particular player's stutter, mouse jump or
 visual flicker.
 
+## StationAPI travel with Aero, December 29
+
+Three disposable Windows runs used a GeForce RTX 4060 at 960 by 540,
+Java 21, StationAPI 2.0.0-alpha.6.5, the Aero core and LWJGL jars
+from `4e70fa7` and the Boron StationAPI distribution from `f8f5007`.
+Each lap contains 960 measured frames and 160 ticks. Initial startup,
+warmup and queue drains between laps are outside the table.
+
+| Run | Frames | Median ms | p99 ms | Worst ms | Frames at least 100 ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| A | 11,520 | 5.80 | 19.01 | 277.12 | 1 |
+| B | 11,520 | 4.67 | 17.23 | 78.01 | 0 |
+| C | 21,120 | 4.11 | 14.48 | 69.89 | 0 |
+
+In run A, lap 12 frame 162 spent 273.64 ms inside simulation. It
+recorded 0.99 ms in the render callback, 0.91 ms in the update and no
+GC. The chunk counters did not identify an expensive generation call.
+The same lap in B peaked at 24.25 ms. Run C captured 132 seconds of
+JFR data but did not reproduce the outlier. That recording cannot
+establish what happened in A. The runs exercised the same code under
+varying load. They do not establish a speedup or a bound.
+
+Run Worldline against the same lap in fresh sessions. Keep the raw
+TSV files, pass markers, JFR and input manifests private.
+
+    ./wl stalls A/scene12.tsv --repeat B/scene12.tsv --limit-ms 100
+
 ## Client experiment
 
 Eight fresh Windows JVMs ran the original client with LazuriaLoader.

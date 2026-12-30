@@ -142,7 +142,13 @@ case ${1:-build} in
         echo "Worldline left the $arm arm unresolved" >&2
       fi
     done
-    bash src/playtest/mango.sh "$report" ;;
+    # Preserve both diagnoses when an arm is complete but unstable.
+    status=0
+    bash src/playtest/mango.sh "$report" || status=$?
+    matrix=0
+    "$root/wl" routes mango --matrix "$report" --out "$report/matrix.json" >"$report/matrix.stdout" || matrix=$?
+    if ((status == 1 || matrix == 1)); then exit 1; fi
+    if ((status || matrix)); then exit 2; fi ;;
   silver)
     report=$PWD/build/silver-$(date -u +%Y%m%d-%H%M%S)-$$
     echo "$report"
