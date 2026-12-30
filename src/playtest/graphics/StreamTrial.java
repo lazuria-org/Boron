@@ -218,6 +218,8 @@ final class StreamTrial {
             }
         }
         if (b.hasRemaining()) throw new AssertionError("Trailing data");
+        long calls=field(draw.getClass(),"transfers").getLong(draw);
+        long pages=field(map.getClass(),"uploads").getLong(map);
         int frames=0;
         long high=0;
         while ((int)pending.invoke(map)>0) {
@@ -229,7 +231,11 @@ final class StreamTrial {
             long bytes=field(draw.getClass(),"bytes").getLong(draw)-prior;
             if (bytes<=0 || bytes>8*1090*4 || ++frames>530) throw new AssertionError("Upload budget "+bytes);
         }
-        System.out.println("STREAM_UPLOAD radius="+radius+" frames="+frames+" maxNs="+high);
+        calls=field(draw.getClass(),"transfers").getLong(draw)-calls;
+        pages=field(map.getClass(),"uploads").getLong(map)-pages;
+        if (calls<frames || calls>=pages) throw new AssertionError("Missing adjacent transfers");
+        System.out.println("STREAM_UPLOAD radius="+radius+" frames="+frames+" maxNs="+high
+                +" calls="+calls+" pages="+pages);
         if (compare("radius"+radius)==0) throw new AssertionError("No visible distant geometry");
         timed();
         // Remove only the last sixteen chunks. A counter alone cannot show
@@ -286,6 +292,12 @@ final class StreamTrial {
         if (draw==null) throw new AssertionError("No active horizon");
         failed=field(draw.getClass(),"failed");
         if (compare("start")!=0) throw new AssertionError("Fresh scene leaked history");
+        if (Boolean.getBoolean("scene.resume")) {
+            client.player.lastYaw=client.player.yaw=0;
+            for (int i=0;i<24;i++) client.drawFrame();
+            if (compare("restart")==0) throw new AssertionError("No restored foreground direction");
+            pose(.5);
+        }
         long[] times=new long[360];
         long[] startUtc=new long[times.length], ticks=new long[times.length],
                 submission=new long[times.length], sentBytes=new long[times.length];

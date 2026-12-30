@@ -48,6 +48,21 @@ public final class RegionReadsTest {
         try {
             try (RandomAccessFile file=new RandomAccessFile(path.toFile(),"rw")) {
                 file.setLength(START+4096L);
+                // The rest of the sector still contains a valid checksum. The reader must
+                // honor the declared compressed length even when all 4096 bytes are in memory.
+                byte[] payload=new byte[3367];
+                new Random(173).nextBytes(payload);
+                byte[] compressed=encode(payload);
+                file.seek(START);
+                RegionWrites.record(file,compressed,compressed.length);
+                file.seek(START);
+                file.writeInt(compressed.length);
+                try (DataInputStream cut=open(file,1)) {
+                    boolean rejected=false;
+                    try { while (cut.read()!=-1) { /* force checksum */ } }
+                    catch (EOFException expected) { rejected=true; }
+                    require(rejected,"read beyond declared member");
+                }
                 byte[] first=new byte[2048],second=new byte[84127];
                 new Random(173).nextBytes(first);
                 // Replacing the same slot cannot overwrite an already returned stream.

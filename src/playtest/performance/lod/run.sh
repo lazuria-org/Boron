@@ -41,6 +41,12 @@ fi
 clang "${flags[@]}" -O3 -march=native -flto=thin -fuse-ld=lld -I"$cap/include" -pthread \
   "$source/batch.c" "$source/crest/crest.c" "$cap/src/pool.c" -o batch
 ./batch >samples
+# Charge conversion to the implementation which needs it. The original oracle owns expected.bin.
+javac -proc:none --release 8 -Xlint:all,-options -Werror -d . "$source/Layout.java"
+clang "${flags[@]}" -O3 -march=native -flto=thin -fuse-ld=lld -fPIC -shared \
+  -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+  "$source/layout.c" "$source/crest/crest.c" -o layout.so
+"$java8" -cp . Layout layout.so
 sort -n -k4 samples | awk '
   { key=$1" "$2" "$3; n=++seen[key]; if(n==15) m[key]=$4; if(n==16) m[key]=($4+m[key])/2; if(n==29) tail[key]=$4 }
   END { for(key in seen) {
